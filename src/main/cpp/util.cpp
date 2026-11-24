@@ -86,3 +86,8 @@ int hex2(char colour[8],int offset) {
     // return total if it is valid hex code, else -1
     return total;
 }
+
+void LogError(std::string msg) {
+    std::cout << msg << "\n";
+    exit(1);
+}

@@ -8,7 +8,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include "app.h"
 
-
 #include <cstdlib>
 
 #include <fstream>
@@ -16,7 +15,6 @@
 
 #include"util.h"
 #include"engine.h"
-bool debug_display = false;
 
 Material* material_data = new Material[256];
 float* colours = new float[256 * 3];
@@ -35,24 +33,10 @@ DataPoint* init_data_buffer(int w, int h) {
     return data_buffer;
 }
 
-char* update_step(char* render_buffer,DataPoint* data_buffer,char* dirty, long step,
-                    int num_updates, float player_x, float player_y) {
-
-    spawn_material(data_buffer, dirty, WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 'S');
-
-    data_buffer = simple_margolus_update(material_data,data_buffer,dirty,step);
-
-    for (int y = 0; y < WORLD_HEIGHT; y++) {
-        for (int x = 0; x < WORLD_WIDTH; x++) {
-            if (!debug_display) render_buffer[y*WORLD_WIDTH + x] = data_buffer[y * WORLD_WIDTH + x].material;
-            if (debug_display)  render_buffer[y*WORLD_WIDTH + x] = dirty[y * WORLD_WIDTH + x];
-        }
-    }
-
-    // render_buffer[((int)player_y % WORLD_HEIGHT)  * WORLD_WIDTH + ((int)player_x % WORLD_WIDTH)] = 'P';
-
-    return render_buffer;
-}
+// char* update_step(char* render_buffer,DataPoint* data_buffer,char* dirty, long step,
+//                     int num_updates, float player_x, float player_y) {
+//
+// }
 
 // Use keypressed and keyreleased to track which keys are currently held down
 #define NUM_KEYS 349
@@ -68,7 +52,7 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
     // if (key == GLFW_KEY_UNKNOW) { return; }
     if(action == GLFW_PRESS) {
         key_state[key] = true;
-        if (key == GLFW_KEY_SPACE) debug_display = !debug_display;
+        if (key == GLFW_KEY_SPACE) toggle_debug_display();
     }
 
     if(action == GLFW_RELEASE) {
@@ -156,7 +140,6 @@ int main(){
 
     // Stores pixel data to be rendered to the texture.
     GLuint pixel_vbo;
-    GLuint texture;
     GLuint vao;
     GLuint vertex_vbo;
     // Stores the quad vertices that we will render textures to.
@@ -224,13 +207,6 @@ int main(){
     glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 
     // Create a texture to display
-    glGenTextures(1, &texture);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, WORLD_WIDTH, WORLD_HEIGHT, 0, 
-            GL_RED, GL_UNSIGNED_BYTE, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glBindTexture(GL_TEXTURE_2D, 0);
 
     GLuint instance_shader_program = load_shader("instance.vert", "instance.frag");
 
@@ -317,23 +293,17 @@ int main(){
     glfwSetKeyCallback(window, key_callback);
     // =============== Engine setup ============================
 
-    // Create the world as 1 byte per pixel
-    char* render_buffer = new char[WORLD_WIDTH * WORLD_HEIGHT];
-    // May need to be every pixel or every cell, cell = more complex as alternating each frame
-    char* dirty = new char[WORLD_WIDTH * WORLD_HEIGHT];
-    DataPoint* data_buffer = init_data_buffer(WORLD_WIDTH,WORLD_HEIGHT);
-
-    for (int y = 0; y < WORLD_HEIGHT; y++) {
-        for (int x = 0; x < WORLD_WIDTH; x++) {
-            render_buffer[y * WORLD_WIDTH + x] = ' ';
-            // Defaults to displaying air, aka 32 ticks of dirty time.
-            dirty[y * WORLD_WIDTH + x] = ' ';
-            data_buffer[y * WORLD_WIDTH + x].material = ' ';
-            if (x == 0 || x == WORLD_WIDTH - 1 || y == 0 || y == WORLD_HEIGHT - 1) {
-                data_buffer[y * WORLD_WIDTH + x].material = 'R';
-            }
-        }
-    }
+    // for (int y = 0; y < WORLD_HEIGHT; y++) {
+    //     for (int x = 0; x < WORLD_WIDTH; x++) {
+    //         render_buffer[y * WORLD_WIDTH + x] = ' ';
+    //         // Defaults to displaying air, aka 32 ticks of dirty time.
+    //         dirty[y * WORLD_WIDTH + x] = ' ';
+    //         data_buffer[y * WORLD_WIDTH + x].material = ' ';
+    //         if (x == 0 || x == WORLD_WIDTH - 1 || y == 0 || y == WORLD_HEIGHT - 1) {
+    //             data_buffer[y * WORLD_WIDTH + x].material = 'R';
+    //         }
+    //     }
+    // }
 
     // =============== Main Loop ===============================
     unsigned long step = 0;
@@ -353,7 +323,6 @@ int main(){
 
     while (!glfwWindowShouldClose(window)) {
 
-        box2d_update(worldId);
 
         frame_start = std::chrono::steady_clock::now();
 
@@ -365,35 +334,27 @@ int main(){
         // glBindVertexArray(vao);
         // glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
 
+
+
+        box2d_update(worldId);
+        fallingsand_update(material_data,step);
+
         glBindBuffer(GL_ARRAY_BUFFER, instance_vbo);
 
         box2d_bind();
 
-        glBindBuffer(GL_ARRAY_BUFFER, 0);
 
         glUseProgram(instance_shader_program);
         glUniform2f(world_size_loc, WORLD_WIDTH, WORLD_HEIGHT);
-        glBindTexture(GL_TEXTURE_2D, texture);
         glBindVertexArray(vao);
         box2d_draw();
         glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
 
         // Update the screen and check for user input
         glfwSwapBuffers(window);
         glfwPollEvents();
         input(window,&player_x,&player_y,1.0f);
-
-        // Use the data_buffer to compute the next gamestate, and update what the render_buffer sees.
-        render_buffer = update_step(render_buffer,data_buffer,dirty,step,NUM_UPDATES,player_x,player_y);
-
-        step+=NUM_UPDATES;
-
-        // Update the texture to store the render_buffer's data.
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WORLD_WIDTH, WORLD_HEIGHT, 
-                GL_RED, GL_UNSIGNED_BYTE, render_buffer);
-        glBindTexture(GL_TEXTURE_2D, 0);
-
 
         auto frame_end = std::chrono::steady_clock::now();
         auto elapsed = frame_end - frame_start;
@@ -414,7 +375,6 @@ int main(){
     // Clean up OpenGL resources
     glDeleteBuffers(1, &pixel_vbo);
     glDeleteBuffers(1, &vertex_vbo);
-    glDeleteTextures(1, &texture);
     glDeleteVertexArrays(1, &vao);
     glDeleteProgram(instance_shader_program);
 
@@ -430,8 +390,6 @@ int main(){
     delete[] colours;
     delete[] material_data;
 
-    delete[] render_buffer;
-    delete[] data_buffer;
 
     std::cout << "Exit" << std::endl;
 

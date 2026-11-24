@@ -7,11 +7,15 @@
 #include <GL/gl.h>
 #include <cmath>
 #include <unordered_map>
+#include <vector>
 
-bool* is_stale = new bool[WORLD_WIDTH * WORLD_HEIGHT];
+bool debug_display = false;
 int MAX_UPDATES2 = MAX_UPDATES * MAX_UPDATES;
 
-int object_count = 0;
+void toggle_debug_display() { 
+    debug_display = !debug_display; 
+    std::cout << "debug: " << debug_display << "\n";
+}
 
 float rand_range(float start, float end) {
     // Source - https://stackoverflow.com/a/686373
@@ -19,44 +23,58 @@ float rand_range(float start, float end) {
 }
 
 // Simulated rigidbody objects
-std::vector<RigidbodyObject> objects = std::vector<RigidbodyObject>(MAX_OBJECTS);
+std::vector<RigidbodyObject> objects;
 // Object data to be drawn
-std::vector<BodyInstance> raw_objects = std::vector<BodyInstance>(MAX_OBJECTS);
-
-void swap_cells(DataPoint* data_buffer, char* dirty, int indexA, int indexB) {
-    DataPoint tmp = data_buffer[indexA];
-    data_buffer[indexA] = data_buffer[indexB];
-    data_buffer[indexB] = tmp;
-}
+std::vector<BodyInstance> raw_objects;
 
 // Takes two positions and swaps their data in the databuffer
-void swap_cells(DataPoint* data_buffer, char* dirty, int x1, int y1, int x2, int y2) {
+void swap_cells(
+        RigidbodyObject* ro,
+        size_t indexA, 
+        size_t indexB
+) {
+    DataPoint tmp = ro->data_buffer[indexA];
+    ro->data_buffer[indexA] = ro->data_buffer[indexB];
+    ro->data_buffer[indexB] = tmp;
+}
+void swap_cells(
+        RigidbodyObject* ro,
+        int x1, int y1, 
+        int x2, int y2
+){
     swap_cells(
-            data_buffer,
-            dirty,
-            (y1%WORLD_HEIGHT) * WORLD_WIDTH + (x1%WORLD_WIDTH), 
-            (y2%WORLD_HEIGHT) * WORLD_WIDTH + (x2%WORLD_WIDTH)
-            );
+            ro,
+            (y1%ro->height) * ro->width + (x1%ro->width), 
+            (y2%ro->height) * ro->width + (x2%ro->width)
+    );
 }
 
-// Spawns material, setting the initial velocity
-void spawn_material(DataPoint* data_buffer, char* dirty, int x, int y, char material_id, float x_vel, float y_vel) {
-    if (data_buffer[y * WORLD_WIDTH + x].material == ' ') {
-        data_buffer[y * WORLD_WIDTH + x].material = material_id;
-        data_buffer[y * WORLD_WIDTH + x].x_vel = x_vel;
-        data_buffer[y * WORLD_WIDTH + x].y_vel = y_vel;
-        data_buffer[y * WORLD_WIDTH + x].frame_x_vel = 0;
-        data_buffer[y * WORLD_WIDTH + x].frame_y_vel = 0;
-        data_buffer[y * WORLD_WIDTH + x].chunk_id = 0;
-        data_buffer[y * WORLD_WIDTH + x].body_id = 0;
-        dirty[y * WORLD_WIDTH + x] = 0; 
+// Sets the material at a given position, replacing air
+void spawn_material(
+        RigidbodyObject* ro,
+        int x, int y, 
+        char material_id, 
+        float x_vel, float y_vel
+){
+    if (ro->data_buffer[y * ro->width + x].material == ' ') {
+        ro->data_buffer[y * ro->width + x].material = material_id;
+        ro->data_buffer[y * ro->width + x].x_vel = x_vel;
+        ro->data_buffer[y * ro->width + x].y_vel = y_vel;
+        ro->data_buffer[y * ro->width + x].frame_x_vel = 0;
+        ro->data_buffer[y * ro->width + x].frame_y_vel = 0;
+        ro->data_buffer[y * ro->width + x].chunk_id = 0;
+        ro->data_buffer[y * ro->width + x].body_id = 0;
+        ro->dirty[y * ro->width + x] = 0; 
     }
 }
-// Sets the material at a given position, repintacing air
-void spawn_material(DataPoint* data_buffer, char* dirty, int x, int y, char material_id) {
-    spawn_material(data_buffer,dirty,x, y,material_id, 0,0);
+void spawn_material(
+        RigidbodyObject* ro,
+        int x, 
+        int y, 
+        char material_id
+){
+    spawn_material(ro,x, y,material_id, 0,0);
 }
-
 
 // Return the index of the largest of four floats, using 3 conditionals
 int largest_of_four(float A, float B, float C, float D) {
@@ -198,15 +216,21 @@ int orderings[] = {
     2,0,3,1,
 };
 
-DataPoint* update(Material* material_data, DataPoint* data_buffer, char* dirty, int direction, int nx, int ny, int chunk_size) {
+std::vector<DataPoint> update(
+    Material* material_data, 
+    RigidbodyObject* ro,
+    int direction, 
+    int nx, int ny, 
+    size_t chunk_size
+) {
     // Basecase: no velocities in the cell so just return
     if (direction == -1) {
-        return data_buffer;
+        return ro->data_buffer;
     }
     // Else, update in the given direction
     direction = direction % 4;
 
-    int indicies[] = {
+    size_t indicies[] = {
         ny * (chunk_size) + nx,                                      // [' ]
         ny * (chunk_size) + (nx+1) % chunk_size,                     // [ ']
         (((ny+1)%chunk_size) * (chunk_size)) + nx,                   // [. ]
@@ -225,10 +249,10 @@ DataPoint* update(Material* material_data, DataPoint* data_buffer, char* dirty, 
     // and the bottom cells pointing away.
 
 
-    DataPoint tl = data_buffer[index1];
-    DataPoint tr = data_buffer[index2];
-    DataPoint bl = data_buffer[index3];
-    DataPoint br = data_buffer[index4];
+    DataPoint tl = ro->data_buffer[index1];
+    DataPoint tr = ro-> data_buffer[index2];
+    DataPoint bl = ro->data_buffer[index3];
+    DataPoint br = ro->data_buffer[index4];
 
     bool is_x = direction == 1 || direction == 3;
 
@@ -250,80 +274,134 @@ DataPoint* update(Material* material_data, DataPoint* data_buffer, char* dirty, 
     // Vertical rules, [' ] -> [. ] & [ '] -> [ .] (and [''] -> [..])
     if (tl_density > bl_density) {
         if ((tl_state == POWDER || tl_state == LIQUID || tl_state == GAS) && bl_state != SOLID) {
-            swap_cells(data_buffer,dirty,index1,index3);
+            swap_cells(ro,index1,index3);
             swapped = true;
         }
     }
     if (tr_density > br_density) {
         if ((tr_state == POWDER || tr_state == LIQUID || tr_state == GAS) && br_state != SOLID) {
-            swap_cells(data_buffer,dirty,index2,index4);
+            swap_cells(ro,index2,index4);
             swapped = true;
         }
     }
     // Diagonal rules, [: ] -> [..] & [ :] -> [..] 
     if (!swapped && tl_density > br_density) {
         if ((tl_state == POWDER || tl_state == LIQUID || tl_state == GAS) && br_state != SOLID) {
-            swap_cells(data_buffer,dirty,index1,index4);
+            swap_cells(ro,index1,index4);
             swapped = true;
         }
     }
     if (!swapped && tr_density > bl_density) {
         if ((tr_state == POWDER || tr_state == LIQUID || tr_state == GAS) && bl_state != SOLID) {
-            swap_cells(data_buffer,dirty,index2,index3);
+            swap_cells(ro,index2,index3);
             swapped = true;
         }
     }
     // Horizontal rules, [. ] -> [ .] & [:.] -> [.:] (and their mirrors)
     if (!swapped && tl_density > tr_density) {
         if ((tl_state == LIQUID || tl_state == GAS) && tr_state != SOLID) {
-            swap_cells(data_buffer,dirty,index1,index2);
+            swap_cells(ro,index1,index2);
             swapped = true;
         }
     }
     if (!swapped && bl_density > br_density) {
         if ((bl_state == LIQUID || bl_state == GAS) && br_state != SOLID) {
-            swap_cells(data_buffer,dirty,index3,index4);
+            swap_cells(ro,index3,index4);
             swapped = true;
         }
     }
     if (!swapped && tr_density > tl_density) {
         if ((tr_state == LIQUID || tr_state == GAS) && tl_state != SOLID) {
-            swap_cells(data_buffer,dirty,index2,index1);
+            swap_cells(ro,index2,index1);
             swapped = true;
         }
     }
     if (!swapped && br_density > bl_density) {
         if ((br_state == LIQUID || br_state == GAS) && bl_state != SOLID) {
-            swap_cells(data_buffer,dirty,index4,index3);
+            swap_cells(ro,index4,index3);
             swapped = true;
         }
     }
 
     // See if this works for multiple steps / frame
     if (swapped) {
-        dirty[index1] = 0;
-        dirty[index2] = 0;
-        dirty[index3] = 0;
-        dirty[index4] = 0;
+        ro->dirty[index1] = 0;
+        ro->dirty[index2] = 0;
+        ro->dirty[index3] = 0;
+        ro->dirty[index4] = 0;
     }   else {
-        is_stale[index1] = true;
-        is_stale[index2] = true;
-        is_stale[index3] = true;
-        is_stale[index4] = true;
+        ro->is_stale[index1] = true;
+        ro->is_stale[index2] = true;
+        ro->is_stale[index3] = true;
+        ro->is_stale[index4] = true;
     }
-    return data_buffer;
+    return ro->data_buffer;
 }
 
 
+void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
+    b2Pos position = b2Body_GetPosition(b2d_id);
+    b2Rot rotation = b2Body_GetRotation(b2d_id);
+
+    raw_objects[bi_id].angle = b2Rot_GetAngle(rotation);
+    raw_objects[bi_id].x_pos = position.x;
+    raw_objects[bi_id].y_pos = -position.y;
+}
+void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
+    spawn_material(
+            this, 
+            width / 2, 
+            height / 2, 
+            'S'
+    );
+
+    data_buffer = simple_margolus_update(
+            material_data,
+            this,
+            step
+    );
+
+    for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+            if (!debug_display) render_buffer[y*width + x] = data_buffer[y * width + x].material;
+            if (debug_display)  render_buffer[y*width + x] = dirty[y * width + x];
+        }
+    }
+
+    // Use the data_buffer to compute the next gamestate, and update what the render_buffer sees.
+    // render_buffer = update_step(render_buffer,data_buffer,dirty,step,1);
+
+    step = step + 1;
+
+    // Update the texture to store the render_buffer's data.
+    glBindTexture(GL_TEXTURE_2D, textureID);
+    // TODO potentially we could create an atlas and store multiple textures with offsets?
+    // prob more optimal to store 1 texture per object with exact size
+    glTexSubImage2D(
+        GL_TEXTURE_2D, 
+        0, 
+        0, 
+        0, 
+        width, 
+        height, 
+        GL_RED, 
+        GL_UNSIGNED_BYTE, 
+        render_buffer.data()
+    );
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
 
 /**
  *  Computes the next value for the data_buffer, at the given cell position.
  *  Mimics the GPU code for a single thread
  *  @param 
  */
-DataPoint* simple_margolus_update(Material* material_data, DataPoint* data_buffer, char* dirty, long step) {
-
-    b2Rot rotation = b2Body_GetRotation(objects[0].id);
+std::vector<DataPoint> simple_margolus_update(
+    Material* material_data, 
+    RigidbodyObject* ro,
+    long step
+) {
+    b2Rot rotation = b2Body_GetRotation(objects[0].b2d_id);
     // rotation in radians
     float rotation_r = b2Rot_GetAngle(rotation);
 
@@ -331,14 +409,10 @@ DataPoint* simple_margolus_update(Material* material_data, DataPoint* data_buffe
     float s_rotation = GRAVITY_MAGNITUDE * sin(rotation_r);
 
     // Update the forces for all pixels. If the pixel is stale, don't bother
-    for (int y = 0; y < WORLD_HEIGHT; y++) {
-        for (int x = 0; x < WORLD_WIDTH; x++) {
-
-            if (is_stale[y * WORLD_WIDTH + x] && dirty[y * WORLD_WIDTH + x] < STALE_TIME) dirty[y * WORLD_WIDTH + x] ++;
-            update_forces(&data_buffer[y * WORLD_WIDTH + x],objects[0].id,s_rotation,c_rotation);
-            // if (dirty[y * (WORLD_WIDTH) + x] >= STALE_TIME) {
-            //     continue;
-            // }
+    for (int y = 0; y < ro->height; y++) {
+        for (int x = 0; x < ro->width; x++) {
+            if (ro->is_stale[y * ro->width + x] && ro->dirty[y * ro->width + x] < STALE_TIME) ro->dirty[y * ro->width + x] ++;
+            update_forces(&ro->data_buffer[y * ro->width + x],objects[0].b2d_id,s_rotation,c_rotation);
         }
     }
 
@@ -347,36 +421,26 @@ DataPoint* simple_margolus_update(Material* material_data, DataPoint* data_buffe
     // Update i times.
     while (!resolved_velocity && i < MAX_UPDATES) {
         resolved_velocity = true;
-        for (int y = 0; y < WORLD_HEIGHT / 2; y++) {
-            for (int x = 0; x < WORLD_WIDTH / 2; x++) {
+        for (int y = 0; y < ro->height / 2; y++) {
+            for (int x = 0; x < ro->width / 2; x++) {
 
-                float force_update = rand_range(0, 1);
-                int chunk_size = WORLD_WIDTH;
+                float force_update = 0;
+                int chunk_size = ro->width;
 
                 // Get the normalised x,y position for the top left corner
                 int nx = 2*x + ((step+i)%2);
                 int ny = 2*y + ((step+i)%2);
 
                 // This isn't really working, without a solid rock barrier we get corruption at the world edge
-                if (nx >= WORLD_WIDTH-1 || nx < 0 || ny >= WORLD_HEIGHT-1 || ny < 0) continue;
+                if (nx >= ro->width-1 || nx < 0 || ny >= ro->height-1 || ny < 0) continue;
 
                 // If there are no dirty cells we can skip
                 if (
-                        dirty[ny * (chunk_size) + nx] >= STALE_TIME &&                                      // [' ]
-                        dirty[ny * (chunk_size) + (nx+1) % chunk_size] >= STALE_TIME &&                     // [ ']
-                        dirty[(((ny+1)%chunk_size) * (chunk_size)) + nx] >= STALE_TIME &&                   // [. ]
-                        dirty[(((ny+1)%chunk_size) * (chunk_size)) + (nx+1) % chunk_size] >= STALE_TIME     // [ .]
-                ) {
-                    // Occasionally we don't skip
-                    if (force_update > 0.9993) {
-                        dirty[ny * (chunk_size) + nx] = 0;
-                        dirty[ny * (chunk_size) + (nx+1) % chunk_size] = 0;
-                        dirty[(((ny+1)%chunk_size) * (chunk_size)) + nx] = 0;
-                        dirty[(((ny+1)%chunk_size) * (chunk_size)) + (nx+1) % chunk_size] = 0;
-                    }   else {
-                        continue;
-                    }
-                }
+                        ro->dirty[ny * (chunk_size) + nx] >= STALE_TIME &&                                      // [' ]
+                        ro->dirty[ny * (chunk_size) + (nx+1) % chunk_size] >= STALE_TIME &&                     // [ ']
+                        ro->dirty[(((ny+1)%chunk_size) * (chunk_size)) + nx] >= STALE_TIME &&                   // [. ]
+                        ro->dirty[(((ny+1)%chunk_size) * (chunk_size)) + (nx+1) % chunk_size] >= STALE_TIME     // [ .]
+                   ) continue;
 
                 int indicies[] = {
                     ny * (chunk_size) + nx,                                      // [' ]
@@ -397,10 +461,10 @@ DataPoint* simple_margolus_update(Material* material_data, DataPoint* data_buffe
 
                 // Get the data from the cell, oriented with the top cells pointing towards [direction] 
                 // and the bottom cells pointing away.
-                DataPoint tl = data_buffer[index1];
-                DataPoint tr = data_buffer[index2];
-                DataPoint bl = data_buffer[index3];
-                DataPoint br = data_buffer[index4];
+                DataPoint tl = ro->data_buffer[index1];
+                DataPoint tr = ro->data_buffer[index2];
+                DataPoint bl = ro->data_buffer[index3];
+                DataPoint br = ro->data_buffer[index4];
 
                 // Apply changed forces
                 int tl_density = material_data[tl.material].density;
@@ -462,53 +526,71 @@ DataPoint* simple_margolus_update(Material* material_data, DataPoint* data_buffe
 
                 // tl, tr, bl or br have been updated by calling next_direction (potentially all 4) so this needs to be written BACK to 
                 // the data_buffer
-                data_buffer[index1] = tl;
-                data_buffer[index2] = tr;
-                data_buffer[index3] = bl;
-                data_buffer[index4] = br;
+                ro->data_buffer[index1] = tl;
+                ro->data_buffer[index2] = tr;
+                ro->data_buffer[index3] = bl;
+                ro->data_buffer[index4] = br;
 
                 // Update the data_buffer by 1 frame and update the tl tr bl br pointers
-                data_buffer = update(material_data, data_buffer, dirty, direction,nx,ny,chunk_size);
-
+                ro->data_buffer = update(
+                        material_data, 
+                        ro, 
+                        direction,
+                        nx,
+                        ny,
+                        chunk_size
+                );
             }
         }
         i++;
     }
 
-    return data_buffer;
+    return ro->data_buffer;
 }
 
-
-
-
-void add_body(RigidbodyObject bo) {
-    if (object_count >= MAX_OBJECTS) return; 
-
-    objects[object_count] = bo;
-    raw_objects[object_count++] = bo.data;
-}
-
-void add_body(BodyInstance bi, b2BodyId id) {
-    RigidbodyObject bo = {bi,id};
-    add_body(bo);
+void add_body(BodyInstance bi, GLuint textureID, b2BodyId b2d_id,size_t width, size_t height) {
+    if (objects.size() != raw_objects.size()) {
+        LogError("object and object data vectors aren't the same size!");
+    }
+    if (objects.size() > MAX_OBJECTS) {
+        LogError("Tried to add new object, but there are already " + std::to_string(objects.size()) + " / " + std::to_string(MAX_OBJECTS) + " objects!");
+    }
+    raw_objects.push_back(bi);
+    size_t ind = raw_objects.size() - 1;
+    RigidbodyObject ro = {ind,textureID, b2d_id,width,height};
+    ro.data_buffer[0] = {'S'};
+    objects.push_back(ro);
 }
 
 void add_body(b2WorldId worldId, bool is_dynamic, float x_pos, float y_pos, float x_scale, float y_scale) {
     b2BodyDef bodyDef = b2DefaultBodyDef();
     if (is_dynamic) bodyDef.type = b2_dynamicBody;
     bodyDef.position = (b2Pos){x_pos, y_pos};
-    b2BodyId bodyId = b2CreateBody(worldId, &bodyDef);
+    b2BodyId b2d_id = b2CreateBody(worldId, &bodyDef);
 
     b2Polygon box = b2MakeBox(x_scale, y_scale);
     b2ShapeDef shapeDef = b2DefaultShapeDef();
     shapeDef.density = 1.0f;
     shapeDef.material.friction = 0.3f;
 
-    b2CreatePolygonShape(bodyId, &shapeDef, &box);
+    b2CreatePolygonShape(b2d_id, &shapeDef, &box);
+
+    GLuint textureID;
+
+    size_t width  = x_scale;
+    size_t height = y_scale;
+
+    glGenTextures(1, &textureID);
+    glBindTexture(GL_TEXTURE_2D, textureID);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, width, height, 0, 
+            GL_RED, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, 0);
 
     BodyInstance bi = {x_pos,y_pos,2 * x_scale,2 * y_scale,0,rand_range(0,1),rand_range(0, 1),rand_range(0, 1)};
-    RigidbodyObject bo = {bi,bodyId};
-    add_body(bo);
+    // RigidbodyObject bo = {bi,0,bodyId};
+    add_body(bi,textureID,b2d_id,width,height);
 }
 
 b2WorldId box2d_init() {
@@ -516,38 +598,33 @@ b2WorldId box2d_init() {
     worldDef.gravity = (b2Vec2){0.0f, -10.0f};
     b2WorldId worldId = b2CreateWorld(&worldDef);
 
-    add_body(worldId, true, 30.0f, 0.0f, 100.0f, 100.0f);
-    add_body(worldId, false, 30.0f, -150.0f, 500.0f, 30.0f);
-    b2Pos position = b2Body_GetPosition(objects[0].id);
-    b2Rot rotation = b2Body_GetRotation(objects[0].id);
-    // rotation in radians
-    float rotation_r = b2Rot_GetAngle(rotation);
-
-    // b2Body_SetTransform(objects[0].id, position,b2MakeRot(rotation_r + M_PI / 4));
-    b2Body_SetAngularVelocity(objects[0].id, M_PI / 16);
+    add_body(worldId, true, -120.0f,0.0f, 10.0f, 10.0f);
+    add_body(worldId, true, 0.0f, 0.0f, 15.0f, 15.0f);
+    add_body(worldId, true, 120.0f, 0.0f, 20.0f, 20.0f);
+    add_body(worldId, false, 0.0f, -100.0f, 4000.0f, 50.0f);
 
     return worldId;
 }
 
 void box2d_update(b2WorldId worldId) {
-    b2Body_SetAngularVelocity(objects[0].id, M_PI / 16);
+    // b2Body_SetAngularVelocity(objects[0].b2d_id, M_PI / 16);
     b2World_Step(worldId, 1.0f / (float)TARGET_FPS, B2D_SUBSTEP_COUNT);
-    for (int i = 0; i < object_count; i++) {
-        b2Pos position = b2Body_GetPosition(objects[i].id);
-        b2Rot rotation = b2Body_GetRotation(objects[i].id);
+    for (RigidbodyObject obj : objects) {
+        obj.rigidbody_update(raw_objects);
+    }
+}
 
-        objects[i].data.angle = b2Rot_GetAngle(rotation);
-        objects[i].data.x_pos = position.x;
-        objects[i].data.y_pos = -position.y;
-        raw_objects[i].angle = b2Rot_GetAngle(rotation);
-        raw_objects[i].x_pos = position.x;
-        raw_objects[i].y_pos = -position.y;
+void fallingsand_update(Material* material_data, long step) {
+    for (RigidbodyObject obj : objects) {
+        obj.fallingsand_update(material_data,step);
     }
 }
 
 void box2d_bind() {
-    glBufferSubData(GL_ARRAY_BUFFER, 0, object_count * sizeof(BodyInstance), raw_objects.data());
+    glBufferSubData(GL_ARRAY_BUFFER, 0, objects.size() * sizeof(BodyInstance), raw_objects.data());
 }
 void box2d_draw() {
-    glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, object_count);
+    // glBindTexture(GL_TEXTURE_2D, objects[0].textureID);
+    glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, objects.size());
+    // glBindTexture(GL_TEXTURE_2D, 0);
 }

@@ -1,12 +1,35 @@
 #include "materials.h"
 #include "app.h"
+
+struct RigidbodyObject;
+
+void toggle_debug_display();
+
+
 // Takes two positions and swaps their data in the databuffer
-void swap_cells(DataPoint* data_buffer, char* dirty, int indexA, int indexB);
-void swap_cells(DataPoint* data_buffer, char* dirty, int x1, int y1, int x2, int y2);
+void swap_cells(
+        RigidbodyObject* ro,
+        size_t indexA, size_t indexB
+);
+void swap_cells(
+        RigidbodyObject* ro,
+        int x1, int y1, 
+        int x2, int y2
+);
 
 // Sets the material at a given position, replacing air
-void spawn_material(DataPoint* data_buffer, char* dirty, int x, int y, char material_id, float x_vel, float y_vel);
-void spawn_material(DataPoint* data_buffer, char* dirty, int x, int y, char material_id);
+void spawn_material(
+        RigidbodyObject* ro,
+        int x, int y, 
+        char material_id, 
+        float x_vel, float y_vel
+);
+void spawn_material(
+        RigidbodyObject* ro,
+        int x, 
+        int y, 
+        char material_id
+);
 /**
  *  Update the simulation using margolus neighbourhoods
  *  @param material_data Information about each material loaded from the materials.json file
@@ -15,11 +38,23 @@ void spawn_material(DataPoint* data_buffer, char* dirty, int x, int y, char mate
  *  @param step Simulation step
  *  
  */
-DataPoint* simple_margolus_update(Material* material_data, DataPoint* data_buffer,char* dirty, long step);
+std::vector<DataPoint> simple_margolus_update(
+        Material* material_data, 
+        RigidbodyObject* ro,
+        long step
+);
 
+std::vector<DataPoint> update(
+    Material* material_data, 
+    RigidbodyObject* ro,
+    int direction, 
+    int nx, int ny, 
+    size_t chunk_size
+);
 
 /**
  *  Stores the data for rendering one quad. 
+    glBindTexture(GL_TEXTURE_2D, objects[0].textureID);
  *  Should use a texture that is updated using the falling sand logic
  */
 struct BodyInstance {
@@ -31,21 +66,39 @@ struct BodyInstance {
 
 /**
  *  Stores all the necessary data for a rigidbody object
+ *  - size_t bi_id;
+ *  - GLuint textureID;
+ *  - b2BodyId b2d_id;
+ *  - size_t width;  width in pixels
+ *  - size_t height; height in pixels
+ *  - std::vector<char> render_buffer;
+ *  - std::vector<char> dirty;
+ *  - std::vector<DataPoint> data_buffer;
  */
 struct RigidbodyObject {
-    int bi_id;
-    GLuint TextureId;
+    size_t bi_id;
+    GLuint textureID;
     b2BodyId b2d_id;
+    size_t width; 
+    size_t height;
+    std::vector<char> render_buffer = std::vector<char>(width * height,'S');
+    std::vector<char> dirty = std::vector<char>(width * height);
+    std::vector<bool> is_stale = std::vector<bool>(width * height);
+    std::vector<DataPoint> data_buffer = std::vector<DataPoint>(width * height);
+
+    void rigidbody_update(std::vector<BodyInstance> &raw_objects);
+    void fallingsand_update(Material material_data[], int step);
+
+    ~RigidbodyObject() {
+        glDeleteTextures(1, &textureID);
+        // don't need to call this for vectors, they are destructed automatically
+    }
 };
 
 /**
- *  Add a new body to the world
- */
-void add_body(RigidbodyObject bo);
-/**
  *  Add a new body to the world using the instance data and B2D ID
  */
-void add_body(BodyInstance bi, b2BodyId id);
+void add_body(BodyInstance bi,GLuint textureID, b2BodyId b2d_id,size_t width, size_t height);
 /**
  *  Create a new b2d object and instance data using the given params. Add this to the simulation.
  */
@@ -60,7 +113,10 @@ b2WorldId box2d_init();
  */
 void box2d_update(b2WorldId worldId);
 
-
+/**
+ *  Update the falling sand within each object
+ */
+void fallingsand_update(Material* material_data, long step);
 /**
  *  Bind the vertex data to be drawn
  */

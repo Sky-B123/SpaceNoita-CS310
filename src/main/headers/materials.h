@@ -15,7 +15,7 @@ struct Material {
 
 // The data stored in each cell
 struct DataPoint {
-    char material;      // The material type stored
+    char material='S';      // The material type stored
     float x_vel;        // Velocity
     float y_vel;
     float frame_x_vel;  // How much the particle has moved this frame

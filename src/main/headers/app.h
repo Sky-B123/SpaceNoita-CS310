@@ -60,7 +60,7 @@ const int MAX_UPDATES = 16;
 /**
  *  Update loop will sleep after each update to ensure it doesn't exceed target FPS
  */
-const int TARGET_FPS = 30;
+const int TARGET_FPS = 60;
 
 /**
  *  Number of substeps in rigidbody update loop
@@ -70,5 +70,5 @@ const int B2D_SUBSTEP_COUNT = 4;
 /**
  *  Cap on how many rigidbody objects can exist
  */
-const int MAX_OBJECTS = 512;
+const size_t MAX_OBJECTS = 512;
 #endif

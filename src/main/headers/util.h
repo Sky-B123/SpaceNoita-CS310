@@ -42,4 +42,6 @@ SandState state_from_string(std::string state_string);
  */
 int hex2(char colour[8],int offset);
 
+void LogError(std::string msg);
+
 #endif
