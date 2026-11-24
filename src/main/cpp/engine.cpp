@@ -152,12 +152,6 @@ int next_direction(DataPoint* data,int step) {
     // int n_rotation_direction = (rotation_direction + 1) % 4;
     
     int direction = rotation_direction;
-    // // Generate a random angle between the two direction options.
-    // // If this is more than the angle, move in the next direction.
-    // // Else move in the current direction
-    // if (rand_range(rotation_direction * M_PI / 2, n_rotation_direction * M_PI / 2) > rotation_angle)
-    //     int direction = n_rotation_direction;
-
 
     switch (direction) {
         case 0:

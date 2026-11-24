@@ -33,8 +33,9 @@ struct BodyInstance {
  *  Stores all the necessary data for a rigidbody object
  */
 struct RigidbodyObject {
-    BodyInstance data;
-    b2BodyId id;
+    int bi_id;
+    GLuint TextureId;
+    b2BodyId b2d_id;
 };
 
 /**
