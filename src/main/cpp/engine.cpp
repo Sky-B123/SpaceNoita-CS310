@@ -346,10 +346,20 @@ std::vector<DataPoint> update(
 void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
     b2Pos position = b2Body_GetPosition(b2d_id);
     b2Rot rotation = b2Body_GetRotation(b2d_id);
+    b2Vec2 velocity = b2Body_GetLinearVelocity(b2d_id);
+    float angular_vel = b2Body_GetAngularVelocity(b2d_id);
 
     raw_objects[bi_id].angle = b2Rot_GetAngle(rotation);
     raw_objects[bi_id].x_pos = position.x;
     raw_objects[bi_id].y_pos = -position.y;
+
+    b2Vec2 acceleration = velocity - last_linear_velocity;
+
+    if (abs(acceleration.x) + abs(acceleration.y) > JOSTLE_THRESHOLD || angular_vel > JOSTLE_THRESHOLD) {
+        jostled = true;
+    }
+
+    last_linear_velocity = velocity;
 }
 
 void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
@@ -438,12 +448,12 @@ std::vector<DataPoint> simple_margolus_update(
                 if (nx >= ro->width-1 || nx < 0 || ny >= ro->height-1 || ny < 0) continue;
 
                 // If there are no dirty cells we can skip
-                if (
+                if (   !ro->jostled &&
                         ro->dirty[ny * (chunk_size) + nx] >= STALE_TIME &&                                      // [' ]
                         ro->dirty[ny * (chunk_size) + (nx+1) % chunk_size] >= STALE_TIME &&                     // [ ']
                         ro->dirty[(((ny+1)%chunk_size) * (chunk_size)) + nx] >= STALE_TIME &&                   // [. ]
                         ro->dirty[(((ny+1)%chunk_size) * (chunk_size)) + (nx+1) % chunk_size] >= STALE_TIME     // [ .]
-                   ) continue;
+                   ) {ro->jostled = true; continue; }
 
                 int indicies[] = {
                     ny * (chunk_size) + nx,                                      // [' ]
@@ -640,9 +650,9 @@ b2WorldId box2d_init() {
 }
 
 void box2d_update(b2WorldId worldId) {
-    b2Body_SetAngularVelocity(objects[0].b2d_id, M_PI / 4);
     b2World_Step(worldId, 1.0f / (float)TARGET_FPS, B2D_SUBSTEP_COUNT);
     for (RigidbodyObject &obj : objects) {
+        b2Body_SetAngularVelocity(obj.b2d_id, M_PI / 7);
         obj.rigidbody_update(raw_objects);
     }
 }

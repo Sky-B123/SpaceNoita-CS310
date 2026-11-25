@@ -1,6 +1,7 @@
 #include "box2d/id.h"
 #include "materials.h"
 #include "app.h"
+const float JOSTLE_THRESHOLD = 0.01f;
 
 struct RigidbodyObject;
 
@@ -87,7 +88,9 @@ struct RigidbodyObject {
     std::vector<char> dirty;
     std::vector<bool> is_stale;
     std::vector<DataPoint> data_buffer;
-
+    bool jostled;
+    b2Vec2 last_linear_velocity;
+    float  last_angular_velocity;
     RigidbodyObject(size_t nbi_id, size_t ntextureLayer, b2BodyId nb2d_id,
             size_t nwidth, size_t nheight) {
         bi_id = nbi_id;
@@ -99,6 +102,7 @@ struct RigidbodyObject {
         dirty = std::vector<char>(width * height,STALE_TIME);
         is_stale = std::vector<bool>(width * height,false);
         data_buffer = std::vector<DataPoint>(width * height,{' '});
+        jostled=false;
         for (int i = 0; i < width; i++) {
             data_buffer[i] = {'R'};
             data_buffer[(height-1)*width + i] = {'R'};
