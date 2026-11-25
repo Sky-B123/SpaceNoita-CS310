@@ -124,7 +124,7 @@ int largest_of_four(float A, float B, float C, float D) {
     }
 }
 
-const float GRAVITY_MAGNITUDE = 1;
+const float GRAVITY_MAGNITUDE = 0.2;
 const float FRICTION = 0.9;
 /**
  *  Apply friction and gravity to the particle's velocities.
@@ -138,8 +138,8 @@ void update_forces(DataPoint* data, b2BodyId body, float s_rotation, float c_rot
     data->frame_y_vel = 0;
     
     // apply gravity
-    data->x_vel += 0.2 * s_rotation;
-    data->y_vel += 0.2 * c_rotation;
+    data->x_vel += s_rotation;
+    data->y_vel += c_rotation;
     // clamp speed to MAX_UPDATES / frame
     float magnitude = data->x_vel * data->x_vel + data->y_vel * data->y_vel;
     if (magnitude > MAX_UPDATES2) {
@@ -355,8 +355,8 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
 void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
     spawn_material(
             this, 
-            2, 
-            2, 
+            width/2, 
+            height/2, 
             'W'
     );
 
@@ -404,7 +404,7 @@ std::vector<DataPoint> simple_margolus_update(
     long step
 ) {
     // return ro->data_buffer;
-    b2Rot rotation = b2Body_GetRotation(objects[0].b2d_id);
+    b2Rot rotation = b2Body_GetRotation(ro->b2d_id);
     // rotation in radians
     float rotation_r = b2Rot_GetAngle(rotation);
 
@@ -584,8 +584,8 @@ void add_body(b2WorldId worldId, bool is_dynamic, float x_pos, float y_pos, floa
     b2CreatePolygonShape(b2d_id, &shapeDef, &box);
 
 
-    size_t width  = x_scale;
-    size_t height = y_scale;
+    size_t width  = 1 * x_scale;
+    size_t height = 1 * y_scale;
 
     size_t i;
     for (i = 0; i < layers.size(); i++) {
@@ -640,7 +640,7 @@ b2WorldId box2d_init() {
 }
 
 void box2d_update(b2WorldId worldId) {
-    // b2Body_SetAngularVelocity(objects[0].b2d_id, M_PI / 16);
+    b2Body_SetAngularVelocity(objects[0].b2d_id, M_PI / 4);
     b2World_Step(worldId, 1.0f / (float)TARGET_FPS, B2D_SUBSTEP_COUNT);
     for (RigidbodyObject &obj : objects) {
         obj.rigidbody_update(raw_objects);
