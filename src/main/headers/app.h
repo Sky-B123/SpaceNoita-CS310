@@ -34,8 +34,6 @@ inline void u_sleep(long micros) {
 #endif
 }
 
-#include <string>
-
 // Get random float from range
 float rand_range(float start, float end);
 
@@ -71,4 +69,7 @@ const int B2D_SUBSTEP_COUNT = 4;
  *  Cap on how many rigidbody objects can exist
  */
 const size_t MAX_OBJECTS = 512;
+// size of each object texture
+const size_t MAX_WIDTH = 512;
+const size_t MAX_HEIGHT = 512;
 #endif

@@ -273,12 +273,18 @@ int main(){
     glEnableVertexAttribArray(4);
     glVertexAttribDivisor(4, 1);
 
-    // Add rgb colour
-    glVertexAttribPointer(5, 3, GL_FLOAT, GL_FALSE, stride, (void*)offsetof(BodyInstance, r));
+    // Add texture layer
+    glVertexAttribPointer(5, 1, GL_FLOAT, GL_FALSE, stride, (void*)offsetof(BodyInstance, textureLayer));
     glEnableVertexAttribArray(5);
     glVertexAttribDivisor(5, 1);
 
+    glVertexAttribPointer(6, 2, GL_FLOAT, GL_FALSE, stride,
+        (void*)offsetof(BodyInstance, width));
+    glEnableVertexAttribArray(6);
+    glVertexAttribDivisor(6, 1);
+
     glBindVertexArray(0);
+
 
     // Position attribute
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
@@ -292,18 +298,6 @@ int main(){
 
     glfwSetKeyCallback(window, key_callback);
     // =============== Engine setup ============================
-
-    // for (int y = 0; y < WORLD_HEIGHT; y++) {
-    //     for (int x = 0; x < WORLD_WIDTH; x++) {
-    //         render_buffer[y * WORLD_WIDTH + x] = ' ';
-    //         // Defaults to displaying air, aka 32 ticks of dirty time.
-    //         dirty[y * WORLD_WIDTH + x] = ' ';
-    //         data_buffer[y * WORLD_WIDTH + x].material = ' ';
-    //         if (x == 0 || x == WORLD_WIDTH - 1 || y == 0 || y == WORLD_HEIGHT - 1) {
-    //             data_buffer[y * WORLD_WIDTH + x].material = 'R';
-    //         }
-    //     }
-    // }
 
     // =============== Main Loop ===============================
     unsigned long step = 0;
@@ -321,6 +315,9 @@ int main(){
 
     auto worldId = box2d_init();
 
+    // Lets textures be non-multiples of 4 in width and height
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
     while (!glfwWindowShouldClose(window)) {
 
 
@@ -328,13 +325,6 @@ int main(){
 
         // Clear screen
         glClear(GL_COLOR_BUFFER_BIT);
-
-        // Enable the GL shader and draw the current frame data to the screen
-        // glUseProgram(shader_program);
-        // glBindVertexArray(vao);
-        // glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
-
-
 
         box2d_update(worldId);
         fallingsand_update(material_data,step);
@@ -390,6 +380,7 @@ int main(){
     delete[] colours;
     delete[] material_data;
 
+    clear_textures();
 
     std::cout << "Exit" << std::endl;
 

@@ -9,6 +9,10 @@
 #include <unordered_map>
 #include <vector>
 
+// Array storing all textures for object data
+GLuint textureArrayID;
+// Stores TRUE if a texture layer is assigned, otherwise FALSE
+std::vector<bool> layers = std::vector<bool>(MAX_OBJECTS,false);
 bool debug_display = false;
 int MAX_UPDATES2 = MAX_UPDATES * MAX_UPDATES;
 
@@ -134,8 +138,8 @@ void update_forces(DataPoint* data, b2BodyId body, float s_rotation, float c_rot
     data->frame_y_vel = 0;
     
     // apply gravity
-    data->x_vel += s_rotation;
-    data->y_vel += c_rotation;
+    data->x_vel += 0.2 * s_rotation;
+    data->y_vel += 0.2 * c_rotation;
     // clamp speed to MAX_UPDATES / frame
     float magnitude = data->x_vel * data->x_vel + data->y_vel * data->y_vel;
     if (magnitude > MAX_UPDATES2) {
@@ -347,12 +351,13 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
     raw_objects[bi_id].x_pos = position.x;
     raw_objects[bi_id].y_pos = -position.y;
 }
+
 void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
     spawn_material(
             this, 
-            width / 2, 
-            height / 2, 
-            'S'
+            2, 
+            2, 
+            'W'
     );
 
     data_buffer = simple_margolus_update(
@@ -371,19 +376,16 @@ void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
     // Use the data_buffer to compute the next gamestate, and update what the render_buffer sees.
     // render_buffer = update_step(render_buffer,data_buffer,dirty,step,1);
 
-    step = step + 1;
+    // step = step + 1;
 
     // Update the texture to store the render_buffer's data.
-    glBindTexture(GL_TEXTURE_2D, textureID);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayID);
     // TODO potentially we could create an atlas and store multiple textures with offsets?
     // prob more optimal to store 1 texture per object with exact size
-    glTexSubImage2D(
-        GL_TEXTURE_2D, 
-        0, 
-        0, 
-        0, 
-        width, 
-        height, 
+    glTexSubImage3D(
+        GL_TEXTURE_2D_ARRAY, 0, 
+        /*xoffset=*/0, /*yoffset=*/0, /*zoffset=*/textureLayer, 
+        width, height,1, 
         GL_RED, 
         GL_UNSIGNED_BYTE, 
         render_buffer.data()
@@ -401,6 +403,7 @@ std::vector<DataPoint> simple_margolus_update(
     RigidbodyObject* ro,
     long step
 ) {
+    // return ro->data_buffer;
     b2Rot rotation = b2Body_GetRotation(objects[0].b2d_id);
     // rotation in radians
     float rotation_r = b2Rot_GetAngle(rotation);
@@ -548,7 +551,7 @@ std::vector<DataPoint> simple_margolus_update(
     return ro->data_buffer;
 }
 
-void add_body(BodyInstance bi, GLuint textureID, b2BodyId b2d_id,size_t width, size_t height) {
+void add_body(BodyInstance bi, size_t textureLayer, b2BodyId b2d_id,size_t width, size_t height) {
     if (objects.size() != raw_objects.size()) {
         LogError("object and object data vectors aren't the same size!");
     }
@@ -557,9 +560,14 @@ void add_body(BodyInstance bi, GLuint textureID, b2BodyId b2d_id,size_t width, s
     }
     raw_objects.push_back(bi);
     size_t ind = raw_objects.size() - 1;
-    RigidbodyObject ro = {ind,textureID, b2d_id,width,height};
-    ro.data_buffer[0] = {'S'};
-    objects.push_back(ro);
+    // RigidbodyObject ro = 
+    objects.push_back(RigidbodyObject(
+            ind,
+            textureLayer, 
+            b2d_id,
+            width,
+            height
+    ));
 }
 
 void add_body(b2WorldId worldId, bool is_dynamic, float x_pos, float y_pos, float x_scale, float y_scale) {
@@ -575,25 +583,50 @@ void add_body(b2WorldId worldId, bool is_dynamic, float x_pos, float y_pos, floa
 
     b2CreatePolygonShape(b2d_id, &shapeDef, &box);
 
-    GLuint textureID;
 
     size_t width  = x_scale;
     size_t height = y_scale;
 
-    glGenTextures(1, &textureID);
-    glBindTexture(GL_TEXTURE_2D, textureID);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, width, height, 0, 
-            GL_RED, GL_UNSIGNED_BYTE, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    size_t i;
+    for (i = 0; i < layers.size(); i++) {
+        if (!layers[i]) {
+            layers[i] = true;
+            break;
+        }
+    }
 
-    BodyInstance bi = {x_pos,y_pos,2 * x_scale,2 * y_scale,0,rand_range(0,1),rand_range(0, 1),rand_range(0, 1)};
-    // RigidbodyObject bo = {bi,0,bodyId};
-    add_body(bi,textureID,b2d_id,width,height);
+    std::cout << "body on layer: " << i << "\n";
+
+    BodyInstance bi = {
+        x_pos,y_pos,
+        2 * x_scale,2 * y_scale,
+        0,
+        (float)i,
+        (float)width / (float)MAX_WIDTH, 
+        (float)height / (float)MAX_HEIGHT
+    };
+    add_body(bi,i,b2d_id,width,height);
 }
 
 b2WorldId box2d_init() {
+    glGenTextures(1, &textureArrayID);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayID);
+    glTexImage3D(
+            GL_TEXTURE_2D_ARRAY, 
+            0, 
+            GL_RED, 
+            MAX_WIDTH, 
+            MAX_HEIGHT, 
+            MAX_OBJECTS,
+            0, 
+            GL_RED, 
+            GL_UNSIGNED_BYTE, 
+            nullptr
+    );
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+
     b2WorldDef worldDef = b2DefaultWorldDef();
     worldDef.gravity = (b2Vec2){0.0f, -10.0f};
     b2WorldId worldId = b2CreateWorld(&worldDef);
@@ -601,7 +634,7 @@ b2WorldId box2d_init() {
     add_body(worldId, true, -120.0f,0.0f, 10.0f, 10.0f);
     add_body(worldId, true, 0.0f, 0.0f, 15.0f, 15.0f);
     add_body(worldId, true, 120.0f, 0.0f, 20.0f, 20.0f);
-    add_body(worldId, false, 0.0f, -100.0f, 4000.0f, 50.0f);
+    add_body(worldId, false, 0.0f, -100.0f, 160.0f, 10.0f);
 
     return worldId;
 }
@@ -609,22 +642,27 @@ b2WorldId box2d_init() {
 void box2d_update(b2WorldId worldId) {
     // b2Body_SetAngularVelocity(objects[0].b2d_id, M_PI / 16);
     b2World_Step(worldId, 1.0f / (float)TARGET_FPS, B2D_SUBSTEP_COUNT);
-    for (RigidbodyObject obj : objects) {
+    for (RigidbodyObject &obj : objects) {
         obj.rigidbody_update(raw_objects);
     }
 }
 
 void fallingsand_update(Material* material_data, long step) {
-    for (RigidbodyObject obj : objects) {
+    for (RigidbodyObject &obj : objects) {
         obj.fallingsand_update(material_data,step);
     }
 }
-
 void box2d_bind() {
-    glBufferSubData(GL_ARRAY_BUFFER, 0, objects.size() * sizeof(BodyInstance), raw_objects.data());
+    glBufferSubData(GL_ARRAY_BUFFER, 0, raw_objects.size() * sizeof(BodyInstance), raw_objects.data());
 }
 void box2d_draw() {
     // glBindTexture(GL_TEXTURE_2D, objects[0].textureID);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayID);
     glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, objects.size());
-    // glBindTexture(GL_TEXTURE_2D, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void clear_textures() {
+    glDeleteTextures(1, &textureArrayID);
+    // for (auto& obj : objects) glDeleteTextures(1, &obj.textureID);
 }

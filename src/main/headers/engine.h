@@ -1,3 +1,4 @@
+#include "box2d/id.h"
 #include "materials.h"
 #include "app.h"
 
@@ -61,7 +62,8 @@ struct BodyInstance {
     float x_pos; float y_pos;
     float x_scale; float y_scale;
     float angle; 
-    float r; float g; float b;
+    float textureLayer;
+    float width; float height;
 };
 
 /**
@@ -77,20 +79,41 @@ struct BodyInstance {
  */
 struct RigidbodyObject {
     size_t bi_id;
-    GLuint textureID;
+    size_t textureLayer;
     b2BodyId b2d_id;
     size_t width; 
     size_t height;
-    std::vector<char> render_buffer = std::vector<char>(width * height,'S');
-    std::vector<char> dirty = std::vector<char>(width * height);
-    std::vector<bool> is_stale = std::vector<bool>(width * height);
-    std::vector<DataPoint> data_buffer = std::vector<DataPoint>(width * height);
+    std::vector<char> render_buffer;
+    std::vector<char> dirty;
+    std::vector<bool> is_stale;
+    std::vector<DataPoint> data_buffer;
+
+    RigidbodyObject(size_t nbi_id, size_t ntextureLayer, b2BodyId nb2d_id,
+            size_t nwidth, size_t nheight) {
+        bi_id = nbi_id;
+        textureLayer = ntextureLayer;
+        b2d_id = nb2d_id;
+        width = nwidth;
+        height = nheight;
+        render_buffer = std::vector<char>(width * height,' ');
+        dirty = std::vector<char>(width * height,STALE_TIME);
+        is_stale = std::vector<bool>(width * height,false);
+        data_buffer = std::vector<DataPoint>(width * height,{' '});
+        for (int i = 0; i < width; i++) {
+            data_buffer[i] = {'R'};
+            data_buffer[(height-1)*width + i] = {'R'};
+        }
+        for (int i = 1; i < height-1; i++) {
+            data_buffer[(i) * width] = {'R'};
+            data_buffer[(i)*width + width - 1] = {'R'};
+        }
+    }
 
     void rigidbody_update(std::vector<BodyInstance> &raw_objects);
     void fallingsand_update(Material material_data[], int step);
 
     ~RigidbodyObject() {
-        glDeleteTextures(1, &textureID);
+        // glDeleteTextures(1, &textureID);
         // don't need to call this for vectors, they are destructed automatically
     }
 };
@@ -125,3 +148,5 @@ void box2d_bind();
  *  Draw the box2d objects
  */
 void box2d_draw();
+
+void clear_textures();

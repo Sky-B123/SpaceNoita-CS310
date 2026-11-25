@@ -5,15 +5,19 @@ layout (location = 1) in vec2 aTexCoord;
 layout(location = 2) in vec2  instance_pos;  // world-space centre
 layout(location = 3) in vec2  instance_scale;// half extents
 layout(location = 4) in float instance_angle;   // radians
-layout(location = 5) in vec3  instance_colour;
+layout(location = 5) in float aTexLayer;
+layout(location = 6) in vec2 instance_uv;
 
 uniform vec2 uWorldSize;
 uniform vec3 colours;
+// uniform vec2 uMaxTexSize;  
 
 out vec2 TexCoord;
-out vec3 Colour;
+flat out int vTexLayer;
 
 void main() {
+
+    // vec2 uvMax = (instance_scale * 2.0) / uMaxTexSize;
     // rotate the unit quad corner
     float c = cos(instance_angle), s = sin(instance_angle);
     vec2 rotated = vec2(aPos.x * c - aPos.y * s,
@@ -25,6 +29,8 @@ void main() {
     ndc.y = -ndc.y;
 
     gl_Position = vec4(ndc, 0.0, 1.0);
-    TexCoord = aTexCoord;
-    Colour = instance_colour;
-}
+    TexCoord = vec2(
+            aTexCoord.x * instance_uv.x,
+            aTexCoord.y * instance_uv.y
+    );
+    vTexLayer = int(aTexLayer);}
