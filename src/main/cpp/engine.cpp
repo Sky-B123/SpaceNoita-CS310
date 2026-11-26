@@ -433,17 +433,17 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
 void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
     for (int i = 0; i < width; i++) {
         char mat = 'I';
-        if (i == width / 2) {
+        if (i < width / 2) {
             mat = 'S';
-            spawn_material(
-                    this, 
-                    i, 
-                    height/2, 
-                    mat,
-                    0.0f,
-                    -0.5f
-                    );
         }
+        spawn_material(
+                this, 
+                i, 
+                height/2, 
+                mat,
+                0.0f,
+                -10.0f
+        );
     }
 
     simple_margolus_update(
@@ -492,7 +492,7 @@ void simple_margolus_update(
     // return ro->data_buffer;
     b2Rot rotation = b2Body_GetRotation(ro->b2d_id);
     // rotation in radians
-    float rotation_r = b2Rot_GetAngle(rotation);
+    float rotation_r = -b2Rot_GetAngle(rotation);
 
     
     float angular_vel = b2Body_GetAngularVelocity(ro->b2d_id);
@@ -501,6 +501,8 @@ void simple_margolus_update(
     }
 
 
+    // The force imparted on every pixel.
+    // This = gravity + other y acceleration, + perpendicular of x acceleration.
     b2Vec2 force = {
         (GRAVITY_MAGNITUDE/SQRT_PIXELS_PER_METRE) * sin(rotation_r) +
         ro->acceleration.y * sin(rotation_r) -
@@ -510,16 +512,17 @@ void simple_margolus_update(
         ro->acceleration.x * sin(rotation_r),
     };
 
-    // force -= ro->acceleration;
-
     // Distance from centre of the body
     b2Vec2 from_centre;
     
     for (int y = 0; y < ro->height; y++) {
         for (int x = 0; x < ro->width; x++) {
             if (ro->is_stale[y * ro->width + x] && ro->dirty[y * ro->width + x] < STALE_TIME) ro->dirty[y * ro->width + x] ++;
+            // Vector from the centre of the body to each pixel. This is then rotated to give the perpendicular force vector
             from_centre = {-((float)(ro->height) / 2 - y), (float)(ro->width) / 2 - x};
+            // Moment = distance from centre * angular velocity, applied perpendicular to the centre
             b2Vec2 n_force = force + (from_centre * (angular_vel / PIXELS_PER_METRE));
+            // Update the forces stored inside each pixel
             update_forces(
                     material_data,
                     &ro->data_buffer[y * ro->width + x],
@@ -744,8 +747,8 @@ b2WorldId box2d_init() {
 
     // Size in metres
     add_body(worldId, true, -3.00f, 0.0f, 0.5f, 0.5f);
-    // add_body(worldId, true, 0.0f, 0.0f, 0.75f, 0.75f);
-    // add_body(worldId, true, 3.00f, 0.0f, 1.0f, 1.0f);
+    add_body(worldId, true, 0.0f, 0.0f, 0.75f, 0.75f);
+    add_body(worldId, true, 3.00f, 0.0f, 1.0f, 1.0f);
     add_body(worldId, false, 0.0f, -2.50f, 10.0f, 0.1f);
     add_body(worldId, false, -4.5f, 0.0f, 0.1f, 10.0f);
     add_body(worldId, false, 4.5f,  0.0f, 0.1f, 10.0f);
@@ -761,9 +764,9 @@ void box2d_update(b2WorldId worldId) {
     bool* key_state = get_key_state();
     for (RigidbodyObject &obj : objects) {
         if (key_state[GLFW_KEY_LEFT])  {
-            b2Body_SetAngularVelocity(obj.b2d_id, -M_PI);
-        }   else if (key_state[GLFW_KEY_RIGHT])  {
             b2Body_SetAngularVelocity(obj.b2d_id, M_PI);
+        }   else if (key_state[GLFW_KEY_RIGHT])  {
+            b2Body_SetAngularVelocity(obj.b2d_id, -M_PI);
         }   else {
             b2Body_SetAngularVelocity(obj.b2d_id, 0);
         }

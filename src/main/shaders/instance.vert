@@ -21,7 +21,7 @@ void main() {
     // Size of each pixel in the world
     // vec2 uvMax = (instance_scale * 2.0) / uMaxTexSize;
     // rotate the unit quad corner
-    float c = cos(instance_angle), s = sin(instance_angle);
+    float c = cos(-instance_angle), s = sin(-instance_angle);
     vec2 rotated = vec2(aPos.x * c - aPos.y * s,
                         aPos.x * s + aPos.y * c);
     vec2 world = instance_pos + rotated * (instance_scale);
