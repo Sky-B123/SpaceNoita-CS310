@@ -20,9 +20,7 @@ void toggle_debug_display();
 /**
  *  @param data the pixel being affected
  *  @param body the id of the body containing the pixels
- *  @param s_rotation sin of rotation
- *  @param c_rotation cosin of rotation 
- *  @param force acceleration + angular velocity to be applied to the pixel
+ *  @param force gravity, acceleration & angular velocity to be applied to the pixel
  */
 void update_forces(Material* material_date, DataPoint* data, b2BodyId body, b2Vec2 force);
 

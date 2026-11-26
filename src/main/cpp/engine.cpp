@@ -441,7 +441,7 @@ void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
                     height/2, 
                     mat,
                     0.0f,
-                    -15.0f
+                    -0.5f
                     );
         }
     }
@@ -500,24 +500,31 @@ void simple_margolus_update(
         ro->jostled = true;
     }
 
+
     b2Vec2 force = {
-        (GRAVITY_MAGNITUDE/(SQRT_PIXELS_PER_METRE)) * sin(rotation_r),
-        (GRAVITY_MAGNITUDE/(SQRT_PIXELS_PER_METRE)) * cos(rotation_r)
+        (GRAVITY_MAGNITUDE/SQRT_PIXELS_PER_METRE) * sin(rotation_r) +
+        ro->acceleration.y * sin(rotation_r) -
+        ro->acceleration.x * cos(rotation_r),
+        (GRAVITY_MAGNITUDE/SQRT_PIXELS_PER_METRE) * cos(rotation_r) + 
+        ro->acceleration.y * cos(rotation_r) +
+        ro->acceleration.x * sin(rotation_r),
     };
 
-    force -= ro->acceleration;
+    // force -= ro->acceleration;
 
     // Distance from centre of the body
-    float distance;
-    // Update the forces for all pixels. If the pixel is stale, don't bother
+    b2Vec2 from_centre;
+    
     for (int y = 0; y < ro->height; y++) {
         for (int x = 0; x < ro->width; x++) {
             if (ro->is_stale[y * ro->width + x] && ro->dirty[y * ro->width + x] < STALE_TIME) ro->dirty[y * ro->width + x] ++;
+            from_centre = {-((float)(ro->height) / 2 - y), (float)(ro->width) / 2 - x};
+            b2Vec2 n_force = force + (from_centre * (angular_vel / PIXELS_PER_METRE));
             update_forces(
                     material_data,
                     &ro->data_buffer[y * ro->width + x],
                     ro->b2d_id,
-                    force
+                    n_force
             );
         }
     }
@@ -754,9 +761,9 @@ void box2d_update(b2WorldId worldId) {
     bool* key_state = get_key_state();
     for (RigidbodyObject &obj : objects) {
         if (key_state[GLFW_KEY_LEFT])  {
-            b2Body_SetAngularVelocity(obj.b2d_id, -M_PI/2);
+            b2Body_SetAngularVelocity(obj.b2d_id, -M_PI);
         }   else if (key_state[GLFW_KEY_RIGHT])  {
-            b2Body_SetAngularVelocity(obj.b2d_id, M_PI/2);
+            b2Body_SetAngularVelocity(obj.b2d_id, M_PI);
         }   else {
             b2Body_SetAngularVelocity(obj.b2d_id, 0);
         }
