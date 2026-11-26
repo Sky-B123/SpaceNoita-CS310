@@ -222,7 +222,15 @@ int main(){
     // Sends the world dimensions to the shader    
     GLint world_size_loc = glGetUniformLocation(instance_shader_program, "uWorldSize");
     if (world_size_loc == -1) {
-        fprintf(stderr, "Warning: 'world_size' uniform not found in shader\n");
+        fprintf(stderr, "Warning: 'uWorldSize' uniform not found in shader\n");
+    }   else {
+        glUniform2f(world_size_loc, WORLD_WIDTH, WORLD_HEIGHT);
+    }
+    GLint pixels_per_metre_loc = glGetUniformLocation(instance_shader_program, "uPixelsPerMetre");
+    if (pixels_per_metre_loc == -1) {
+        fprintf(stderr, "Warning: 'uPixelsPerMetre' uniform not found in shader\n");
+    }   else {
+        glUniform1f(pixels_per_metre_loc, PIXELS_PER_METRE);
     }
     float unit_quad[] = {
         // positions   // texture coords
@@ -314,6 +322,7 @@ int main(){
     std::chrono::steady_clock::time_point frame_start = std::chrono::steady_clock::now();
 
     auto worldId = box2d_init();
+        
 
     // Lets textures be non-multiples of 4 in width and height
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -337,7 +346,6 @@ int main(){
 
 
         glUseProgram(instance_shader_program);
-        glUniform2f(world_size_loc, WORLD_WIDTH, WORLD_HEIGHT);
         glBindVertexArray(vao);
         box2d_draw();
         glBindVertexArray(0);

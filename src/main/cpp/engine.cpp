@@ -222,7 +222,7 @@ int orderings[] = {
     2,0,3,1,
 };
 
-std::vector<DataPoint> update(
+void update(
     Material* material_data, 
     RigidbodyObject* ro,
     int direction, 
@@ -231,7 +231,7 @@ std::vector<DataPoint> update(
 ) {
     // Basecase: no velocities in the cell so just return
     if (direction == -1) {
-        return ro->data_buffer;
+        return;
     }
     // Else, update in the given direction
     direction = direction % 4;
@@ -341,7 +341,6 @@ std::vector<DataPoint> update(
         ro->is_stale[index3] = true;
         ro->is_stale[index4] = true;
     }
-    return ro->data_buffer;
 }
 
 
@@ -374,7 +373,7 @@ void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
         );
     }
 
-    data_buffer = simple_margolus_update(
+    simple_margolus_update(
             material_data,
             this,
             step
@@ -412,7 +411,7 @@ void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
  *  Mimics the GPU code for a single thread
  *  @param 
  */
-std::vector<DataPoint> simple_margolus_update(
+void simple_margolus_update(
     Material* material_data, 
     RigidbodyObject* ro,
     long step
@@ -452,12 +451,12 @@ std::vector<DataPoint> simple_margolus_update(
                 if (nx >= ro->width-1 || nx < 0 || ny >= ro->height-1 || ny < 0) continue;
 
                 // If there are no dirty cells we can skip
-                if (   !ro->jostled &&
+                if (ro->jostled &&
                         ro->dirty[ny * (chunk_size) + nx] >= STALE_TIME &&                                      // [' ]
                         ro->dirty[ny * (chunk_size) + (nx+1) % chunk_size] >= STALE_TIME &&                     // [ ']
                         ro->dirty[(((ny+1)%chunk_size) * (chunk_size)) + nx] >= STALE_TIME &&                   // [. ]
                         ro->dirty[(((ny+1)%chunk_size) * (chunk_size)) + (nx+1) % chunk_size] >= STALE_TIME     // [ .]
-                   ) {ro->jostled = true; continue; }
+                   ) {ro->jostled = false; continue; }
 
                 int indicies[] = {
                     ny * (chunk_size) + nx,                                      // [' ]
@@ -549,7 +548,7 @@ std::vector<DataPoint> simple_margolus_update(
                 ro->data_buffer[index4] = br;
 
                 // Update the data_buffer by 1 frame and update the tl tr bl br pointers
-                ro->data_buffer = update(
+                update(
                         material_data, 
                         ro, 
                         direction,
@@ -561,8 +560,6 @@ std::vector<DataPoint> simple_margolus_update(
         }
         i++;
     }
-
-    return ro->data_buffer;
 }
 
 void add_body(BodyInstance bi, size_t textureLayer, b2BodyId b2d_id,size_t width, size_t height) {
@@ -598,8 +595,13 @@ void add_body(b2WorldId worldId, bool is_dynamic, float x_pos, float y_pos, floa
     b2CreatePolygonShape(b2d_id, &shapeDef, &box);
 
 
-    size_t width  = 1 * x_scale;
-    size_t height = 1 * y_scale;
+    // size in pixels (e.g. cm)
+    size_t width  = PIXELS_PER_METRE * x_scale;
+    size_t height = PIXELS_PER_METRE * y_scale;
+
+    if (width > MAX_WIDTH || height > MAX_HEIGHT) {
+        std::cerr << "Object exeeds maximum size!\n";
+    }
 
     size_t i;
     for (i = 0; i < layers.size(); i++) {
@@ -608,8 +610,6 @@ void add_body(b2WorldId worldId, bool is_dynamic, float x_pos, float y_pos, floa
             break;
         }
     }
-
-    std::cout << "body on layer: " << i << "\n";
 
     BodyInstance bi = {
         x_pos,y_pos,
@@ -642,16 +642,17 @@ b2WorldId box2d_init() {
     glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
 
     b2WorldDef worldDef = b2DefaultWorldDef();
-    worldDef.gravity = {0.0f, -10};
+    worldDef.gravity = {0.0f, -GRAVITY_MAGNITUDE};
     b2WorldId worldId = b2CreateWorld(&worldDef);
 
-    add_body(worldId, true, -120.0f,0.0f, 10.0f, 10.0f);
-    add_body(worldId, true, 0.0f, 0.0f, 15.0f, 15.0f);
-    add_body(worldId, true, 120.0f, 0.0f, 20.0f, 20.0f);
-    add_body(worldId, false, 0.0f, -100.0f, 160.0f, 10.0f);
+    // Size in metres
+    add_body(worldId, true, -3.00f, 0.0f, 0.5f, 0.5f);
+    add_body(worldId, true, 0.0f, 0.0f, 0.75f, 0.75f);
+    add_body(worldId, true, 3.00f, 0.0f, 1.0f, 1.0f);
+    add_body(worldId, false, 0.0f, -3.00f, 5.0f, 0.2f);
 
     for (RigidbodyObject &obj : objects) {
-        b2Body_SetAngularVelocity(obj.b2d_id, M_PI);
+        b2Body_SetAngularVelocity(obj.b2d_id, M_PI/4);
     }
     return worldId;
 }
@@ -674,7 +675,6 @@ void box2d_bind() {
     glBufferSubData(GL_ARRAY_BUFFER, 0, raw_objects.size() * sizeof(BodyInstance), raw_objects.data());
 }
 void box2d_draw() {
-    // glBindTexture(GL_TEXTURE_2D, objects[0].textureID);
     glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayID);
     glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, objects.size());
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -682,5 +682,4 @@ void box2d_draw() {
 
 void clear_textures() {
     glDeleteTextures(1, &textureArrayID);
-    // for (auto& obj : objects) glDeleteTextures(1, &obj.textureID);
 }

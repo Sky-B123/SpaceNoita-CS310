@@ -2,7 +2,7 @@
 #include "materials.h"
 #include "app.h"
 const float JOSTLE_THRESHOLD = 0.01f;
-
+const int PIXELS_PER_METRE = 100;
 struct RigidbodyObject;
 
 void toggle_debug_display();
@@ -40,13 +40,13 @@ void spawn_material(
  *  @param step Simulation step
  *  
  */
-std::vector<DataPoint> simple_margolus_update(
+void simple_margolus_update(
         Material* material_data, 
         RigidbodyObject* ro,
         long step
 );
 
-std::vector<DataPoint> update(
+void update(
     Material* material_data, 
     RigidbodyObject* ro,
     int direction, 
@@ -86,7 +86,7 @@ struct RigidbodyObject {
     size_t height;
     std::vector<char> render_buffer;
     std::vector<char> dirty;
-    std::vector<bool> is_stale;
+    std::vector<char> is_stale;
     std::vector<DataPoint> data_buffer;
     bool jostled;
     b2Vec2 last_linear_velocity;
@@ -100,7 +100,7 @@ struct RigidbodyObject {
         height = nheight;
         render_buffer = std::vector<char>(width * height,' ');
         dirty = std::vector<char>(width * height,STALE_TIME);
-        is_stale = std::vector<bool>(width * height,false);
+        is_stale = std::vector<char>(width * height,false);
         data_buffer = std::vector<DataPoint>(width * height,{' '});
         jostled=false;
         for (int i = 0; i < width; i++) {

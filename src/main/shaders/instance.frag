@@ -19,10 +19,4 @@ void main() {
             colours[3 * colour_index + 1],
             colours[3 * colour_index + 2],
     1.0);
-    // FragColour = vec4(
-    //         Colour.x,
-    //         Colour.y,
-    //         Colour.z,
-    //         1.0
-    // ); 
 }
