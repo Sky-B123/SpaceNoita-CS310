@@ -365,12 +365,14 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
 }
 
 void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
-    spawn_material(
-            this, 
-            width/2, 
-            height/2, 
-            'W'
-    );
+    if (step % 10 == 0) {
+        spawn_material(
+                this, 
+                width/2, 
+                height/2, 
+                'W'
+        );
+    }
 
     data_buffer = simple_margolus_update(
             material_data,
@@ -648,6 +650,9 @@ b2WorldId box2d_init() {
     add_body(worldId, true, 120.0f, 0.0f, 20.0f, 20.0f);
     add_body(worldId, false, 0.0f, -100.0f, 160.0f, 10.0f);
 
+    for (RigidbodyObject &obj : objects) {
+        b2Body_SetAngularVelocity(obj.b2d_id, M_PI);
+    }
     return worldId;
 }
 
@@ -656,7 +661,6 @@ void box2d_update(b2WorldId worldId) {
     // float M_PI = 3.141592654;
     b2World_Step(worldId, 1.0f / (float)TARGET_FPS, B2D_SUBSTEP_COUNT);
     for (RigidbodyObject &obj : objects) {
-        b2Body_SetAngularVelocity(obj.b2d_id, M_PI / 7);
         obj.rigidbody_update(raw_objects);
     }
 }

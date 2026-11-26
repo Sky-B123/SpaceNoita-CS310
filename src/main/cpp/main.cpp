@@ -329,6 +329,8 @@ int main(){
         box2d_update(worldId);
         fallingsand_update(material_data,step);
 
+        step++;
+
         glBindBuffer(GL_ARRAY_BUFFER, instance_vbo);
 
         box2d_bind();
