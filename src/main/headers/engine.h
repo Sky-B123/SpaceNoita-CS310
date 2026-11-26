@@ -3,7 +3,7 @@
 #include "app.h"
 #include <cmath>
 const float JOSTLE_THRESHOLD = 0.01f;
-const int PIXELS_PER_METRE = 24;
+const int PIXELS_PER_METRE = 100;
 const float SQRT_PIXELS_PER_METRE = std::sqrt(PIXELS_PER_METRE);
 
 // Strength of gravity in m/s. Also applies to pixels

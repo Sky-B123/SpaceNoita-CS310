@@ -63,7 +63,10 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
     }
 }
 
-void input(GLFWwindow* window, float* player_x, float* player_y, float dt) {
+float zoom = 4.0f;
+
+void input(GLFWwindow* window) {
+    zoom = 4.0f;
     // Iterate over all keys to see which are held or not
     for (int key = 0; key < NUM_KEYS; key++) {
         if (key_state[key] == false) continue;
@@ -71,17 +74,8 @@ void input(GLFWwindow* window, float* player_x, float* player_y, float dt) {
             case GLFW_KEY_ESCAPE: 
                 glfwSetWindowShouldClose(window, GLFW_TRUE);
                 break;
-            case GLFW_KEY_W:
-                *player_y = *player_y - 1.0f * dt;
-                break;
-            case GLFW_KEY_A:
-                *player_x = *player_x - 1.0f * dt;
-                break;
-            case GLFW_KEY_S:
-                *player_y = *player_y + 1.0f * dt;
-                break;
-            case GLFW_KEY_D:
-                *player_x = *player_x + 1.0f * dt;
+            case GLFW_KEY_Z:
+                zoom = 1.0f;
                 break;
         }
     }
@@ -151,6 +145,8 @@ int main(){
 
     float player_x = 0;
     float player_y = 0;
+
+    float l_zoom = 4.0f;
 
     // ==================== Initialise window ======================
 
@@ -234,6 +230,12 @@ int main(){
         fprintf(stderr, "Warning: 'uPixelsPerMetre' uniform not found in shader\n");
     }   else {
         glUniform1f(pixels_per_metre_loc, PIXELS_PER_METRE);
+    }
+    GLint zoom_loc = glGetUniformLocation(instance_shader_program, "uZoom");
+    if (zoom_loc == -1) {
+        fprintf(stderr, "Warning: 'uZoom' uniform not found in shader\n");
+    }   else {
+        glUniform1f(zoom_loc, zoom);
     }
     float unit_quad[] = {
         // positions   // texture coords
@@ -347,17 +349,22 @@ int main(){
 
         box2d_bind();
 
-
         glUseProgram(instance_shader_program);
+        if (l_zoom != zoom) {
+            glUniform1f(zoom_loc,zoom);
+        }
         glBindVertexArray(vao);
         box2d_draw();
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
 
+        l_zoom = zoom;
+
         // Update the screen and check for user input
         glfwSwapBuffers(window);
         glfwPollEvents();
-        input(window,&player_x,&player_y,1.0f);
+        input(window);
+
 
         auto frame_end = std::chrono::steady_clock::now();
         auto elapsed = frame_end - frame_start;

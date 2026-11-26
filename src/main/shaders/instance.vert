@@ -10,6 +10,7 @@ layout(location = 6) in vec2 instance_uv;
 
 uniform vec2 uWorldSize;
 uniform float uPixelsPerMetre;
+uniform float uZoom;
 // uniform vec2 uMaxTexSize;  
 
 out vec2 TexCoord;
@@ -18,8 +19,6 @@ flat out int vTexLayer;
 void main() {
 
     // Size of each pixel in the world
-    float zoom = 4.0f;
-
     // vec2 uvMax = (instance_scale * 2.0) / uMaxTexSize;
     // rotate the unit quad corner
     float c = cos(instance_angle), s = sin(instance_angle);
@@ -28,7 +27,7 @@ void main() {
     vec2 world = instance_pos + rotated * (instance_scale);
 
     // Scale the world to the screen dimensions, sized so each pixel is [zoom] pixels big
-    vec2 ndc = (world / uWorldSize / 4) * zoom * uPixelsPerMetre;
+    vec2 ndc = (world / uWorldSize / 4) * uZoom * uPixelsPerMetre;
     ndc.y = -ndc.y;
 
     gl_Position = vec4(ndc, 0.0, 1.0);
