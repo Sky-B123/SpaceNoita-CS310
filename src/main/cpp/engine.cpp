@@ -443,7 +443,9 @@ void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
                     this, 
                     i, 
                     height/2, 
-                    mat
+                    mat,
+                    0.0f,
+                    -15.0f
                     );
         }
     }
