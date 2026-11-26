@@ -5,7 +5,9 @@
 #include "box2d/math_functions.h"
 #include "materials.h"
 #include <GL/gl.h>
+#define _USE_MATH_DEFINES
 #include <cmath>
+#include <math.h>
 #include <unordered_map>
 #include <vector>
 
@@ -151,8 +153,8 @@ void update_forces(DataPoint* data, b2BodyId body, float s_rotation, float c_rot
     data->y_vel *= FRICTION;
 }
 
-uint randint(int step, int x, int y) {
-    uint bit = 0;
+unsigned int randint(int step, int x, int y) {
+    unsigned int bit = 0;
     for (int i = 0; i < 32; i++) {
         bit = bit << 1;
         bit |= ((step << 3) % 13)+1 >= (step + ((x * 31 + i + y * 37) << 5)) % 17;
@@ -583,7 +585,7 @@ void add_body(BodyInstance bi, size_t textureLayer, b2BodyId b2d_id,size_t width
 void add_body(b2WorldId worldId, bool is_dynamic, float x_pos, float y_pos, float x_scale, float y_scale) {
     b2BodyDef bodyDef = b2DefaultBodyDef();
     if (is_dynamic) bodyDef.type = b2_dynamicBody;
-    bodyDef.position = (b2Pos){x_pos, y_pos};
+    bodyDef.position = {x_pos, y_pos};
     b2BodyId b2d_id = b2CreateBody(worldId, &bodyDef);
 
     b2Polygon box = b2MakeBox(x_scale, y_scale);
@@ -638,7 +640,7 @@ b2WorldId box2d_init() {
     glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
 
     b2WorldDef worldDef = b2DefaultWorldDef();
-    worldDef.gravity = (b2Vec2){0.0f, -10.0f};
+    worldDef.gravity = {0.0f, -10};
     b2WorldId worldId = b2CreateWorld(&worldDef);
 
     add_body(worldId, true, -120.0f,0.0f, 10.0f, 10.0f);
@@ -650,6 +652,8 @@ b2WorldId box2d_init() {
 }
 
 void box2d_update(b2WorldId worldId) {
+    // // Not a good solution
+    // float M_PI = 3.141592654;
     b2World_Step(worldId, 1.0f / (float)TARGET_FPS, B2D_SUBSTEP_COUNT);
     for (RigidbodyObject &obj : objects) {
         b2Body_SetAngularVelocity(obj.b2d_id, M_PI / 7);

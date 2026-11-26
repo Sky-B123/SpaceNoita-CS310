@@ -9,7 +9,6 @@ layout(location = 5) in float aTexLayer;
 layout(location = 6) in vec2 instance_uv;
 
 uniform vec2 uWorldSize;
-uniform vec3 colours;
 // uniform vec2 uMaxTexSize;  
 
 out vec2 TexCoord;

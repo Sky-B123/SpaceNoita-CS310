@@ -29,7 +29,6 @@ target_link_libraries(FallingSandIter1 PRIVATE box2d::box2d)
 # Tell the compiler that we are using static GLEW
 if(WIN32)
     target_compile_definitions(${PROJECT_NAME} PRIVATE GLEW_STATIC)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE GLEW_STATIC)
 
     add_library(OpenCL::OpenCL UNKNOWN IMPORTED)
     set_target_properties(OpenCL::OpenCL PROPERTIES

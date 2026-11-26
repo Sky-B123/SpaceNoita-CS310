@@ -3,6 +3,7 @@
 #include <iostream>
 // Locate a given file
 std::string find_shader_file(std::string shader) {
+    std::cout << "Look for " << shader << "\n";
     std::vector<std::string> search_paths = {
         "app/src/main/shaders/" + shader,
         "../app/src/main/shaders/" + shader,
