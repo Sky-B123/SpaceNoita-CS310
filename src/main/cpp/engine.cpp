@@ -41,7 +41,7 @@ void swap_cells(
         RigidbodyObject* ro,
         size_t indexA, 
         size_t indexB
-) {
+        ) {
     DataPoint tmp = ro->data_buffer[indexA];
     ro->data_buffer[indexA] = ro->data_buffer[indexB];
     ro->data_buffer[indexB] = tmp;
@@ -50,12 +50,12 @@ void swap_cells(
         RigidbodyObject* ro,
         int x1, int y1, 
         int x2, int y2
-){
+        ){
     swap_cells(
             ro,
             (y1%ro->height) * ro->width + (x1%ro->width), 
             (y2%ro->height) * ro->width + (x2%ro->width)
-    );
+            );
 }
 
 // Sets the material at a given position, replacing air
@@ -64,7 +64,7 @@ void spawn_material(
         int x, int y, 
         char material_id, 
         float x_vel, float y_vel
-){
+        ){
     if (ro->data_buffer[y * ro->width + x].material == ' ') {
         ro->data_buffer[y * ro->width + x].material = material_id;
         ro->data_buffer[y * ro->width + x].vel = {x_vel,y_vel};
@@ -80,7 +80,7 @@ void spawn_material(
         int x, 
         int y, 
         char material_id
-){
+        ){
     spawn_material(ro,x, y,material_id, 0,0);
 }
 
@@ -135,7 +135,7 @@ int largest_of_four(float A, float B, float C, float D) {
  *  @param data the particle that is being updated.
  */
 void update_forces(Material* material_data, DataPoint* data, b2BodyId body, float s_rotation, float c_rotation) {
-    
+
     switch (material_data[data->material].state) {
         case GAS: if (data->material == ' ') return;
         case SOLID: return;
@@ -143,7 +143,7 @@ void update_forces(Material* material_data, DataPoint* data, b2BodyId body, floa
 
     data->frame_x_vel = 0;
     data->frame_y_vel = 0;
-    
+
     // apply gravity
     data->vel.x += s_rotation;
     data->vel.y += c_rotation;
@@ -196,7 +196,7 @@ int next_direction(Material* material_data, DataPoint* data,int step) {
     // float y_vel = data->vel.y - data->frame_y_vel;
 
     // Randomly choose between 8 directions (4 cardinals and 50/50 of each)
-    
+
     // Assign a dominance to each direction
     // Generate a random number and based on the distribution of dominance values choose this direction
 
@@ -209,7 +209,7 @@ int next_direction(Material* material_data, DataPoint* data,int step) {
     float threshold;
 
     switch(material_data[data->material].state) {
-        case POWDER: threshold = 0.3f; break;
+        case POWDER: threshold = 0.8f; break;
         case LIQUID: threshold = 0.0f; break;
         default: threshold = 0.0f;
     }
@@ -291,12 +291,12 @@ int orderings[] = {
 };
 
 void update(
-    Material* material_data, 
-    RigidbodyObject* ro,
-    int direction, 
-    int nx, int ny, 
-    size_t chunk_size
-) {
+        Material* material_data, 
+        RigidbodyObject* ro,
+        int direction, 
+        int nx, int ny, 
+        size_t chunk_size
+        ) {
     // Basecase: no velocities in the cell so just return
     if (direction == -1) {
         return;
@@ -432,20 +432,19 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
 }
 
 void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
-    if (step < 100) {
+    for (int i = 0; i < width; i++) {
+        char mat = 'I';
+        if (i < width / 2) {
+            mat = 'S';
+        }
         spawn_material(
                 this, 
-                width/3, 
+                i, 
                 height/2, 
-                'W'
-                );
-        spawn_material(
-                this, 
-                2*width/3, 
-                height/2, 
-                'S'
+                mat
                 );
     }
+
     simple_margolus_update(
             material_data,
             this,
@@ -711,7 +710,7 @@ b2WorldId box2d_init() {
             GL_RED, 
             GL_UNSIGNED_BYTE, 
             nullptr
-    );
+            );
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
@@ -724,10 +723,8 @@ b2WorldId box2d_init() {
     add_body(worldId, true, -3.00f, 0.0f, 0.5f, 0.5f);
     add_body(worldId, true, 0.0f, 0.0f, 0.75f, 0.75f);
     add_body(worldId, true, 3.00f, 0.0f, 1.0f, 1.0f);
-    add_body(worldId, false, 0.0f, -3.00f, 5.0f, 0.2f);
+    add_body(worldId, false, 0.0f, -2.50f, 10.0f, 0.1f);
 
-    for (RigidbodyObject &obj : objects) {
-    }
     return worldId;
 }
 
