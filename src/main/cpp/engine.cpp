@@ -134,7 +134,7 @@ int largest_of_four(float A, float B, float C, float D) {
  *  x_vel of 1 means move facing west by 1 update
  *  @param data the particle that is being updated.
  */
-void update_forces(Material* material_data, DataPoint* data, b2BodyId body, float s_rotation, float c_rotation) {
+void update_forces(Material* material_data, DataPoint* data, b2BodyId body, b2Vec2 force) {
 
     switch (material_data[data->material].state) {
         case GAS: if (data->material == ' ') return;
@@ -145,8 +145,7 @@ void update_forces(Material* material_data, DataPoint* data, b2BodyId body, floa
     data->frame_y_vel = 0;
 
     // apply gravity
-    data->vel.x += s_rotation;
-    data->vel.y += c_rotation;
+    data->vel += force;
     // clamp speed to MAX_UPDATES / frame
     float magnitude = data->vel.x * data->vel.x + data->vel.y * data->vel.y;
     if (magnitude > MAX_UPDATES2) {
@@ -416,20 +415,17 @@ void update(
 
 
 void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
+    // Refresh the acceleration values
     b2Pos position = b2Body_GetPosition(b2d_id);
     b2Rot rotation = b2Body_GetRotation(b2d_id);
     b2Vec2 velocity = b2Body_GetLinearVelocity(b2d_id);
-    float angular_vel = b2Body_GetAngularVelocity(b2d_id);
 
     raw_objects[bi_id].angle = b2Rot_GetAngle(rotation);
     raw_objects[bi_id].x_pos = position.x;
     raw_objects[bi_id].y_pos = -position.y;
 
-    b2Vec2 acceleration = velocity - last_linear_velocity;
-
-    if (abs(acceleration.x) + abs(acceleration.y) > JOSTLE_THRESHOLD || angular_vel > JOSTLE_THRESHOLD) {
-        jostled = true;
-    }
+    
+    acceleration = velocity - last_linear_velocity;
 
     last_linear_velocity = velocity;
 }
@@ -498,16 +494,31 @@ void simple_margolus_update(
     // rotation in radians
     float rotation_r = b2Rot_GetAngle(rotation);
 
-    // float c_rotation = (GRAVITY_MAGNITUDE) * cos(rotation_r);
-    // float s_rotation = (GRAVITY_MAGNITUDE) * sin(rotation_r);
-    float c_rotation = (GRAVITY_MAGNITUDE/(SQRT_PIXELS_PER_METRE)) * cos(rotation_r);
-    float s_rotation = (GRAVITY_MAGNITUDE/(SQRT_PIXELS_PER_METRE)) * sin(rotation_r);
+    
+    float angular_vel = b2Body_GetAngularVelocity(ro->b2d_id);
+    if (abs(ro->acceleration.x) + abs(ro->acceleration.y) > JOSTLE_THRESHOLD || angular_vel > JOSTLE_THRESHOLD) {
+        ro->jostled = true;
+    }
 
+    b2Vec2 force = {
+        (GRAVITY_MAGNITUDE/(SQRT_PIXELS_PER_METRE)) * sin(rotation_r),
+        (GRAVITY_MAGNITUDE/(SQRT_PIXELS_PER_METRE)) * cos(rotation_r)
+    };
+
+    force -= ro->acceleration;
+
+    // Distance from centre of the body
+    float distance;
     // Update the forces for all pixels. If the pixel is stale, don't bother
     for (int y = 0; y < ro->height; y++) {
         for (int x = 0; x < ro->width; x++) {
             if (ro->is_stale[y * ro->width + x] && ro->dirty[y * ro->width + x] < STALE_TIME) ro->dirty[y * ro->width + x] ++;
-            update_forces(material_data,&ro->data_buffer[y * ro->width + x],objects[0].b2d_id,s_rotation,c_rotation);
+            update_forces(
+                    material_data,
+                    &ro->data_buffer[y * ro->width + x],
+                    ro->b2d_id,
+                    force
+            );
         }
     }
 
@@ -726,8 +737,11 @@ b2WorldId box2d_init() {
 
     // Size in metres
     add_body(worldId, true, -3.00f, 0.0f, 0.5f, 0.5f);
-    add_body(worldId, true, 0.0f, 0.0f, 0.75f, 0.75f);
-    add_body(worldId, true, 3.00f, 0.0f, 1.0f, 1.0f);
+    // add_body(worldId, true, 0.0f, 0.0f, 0.75f, 0.75f);
+    // add_body(worldId, true, 3.00f, 0.0f, 1.0f, 1.0f);
+    add_body(worldId, false, 0.0f, -2.50f, 10.0f, 0.1f);
+    add_body(worldId, false, -4.5f, 0.0f, 0.1f, 10.0f);
+    add_body(worldId, false, 4.5f,  0.0f, 0.1f, 10.0f);
     add_body(worldId, false, 0.0f, -2.50f, 10.0f, 0.1f);
 
     return worldId;
@@ -745,6 +759,13 @@ void box2d_update(b2WorldId worldId) {
             b2Body_SetAngularVelocity(obj.b2d_id, M_PI/2);
         }   else {
             b2Body_SetAngularVelocity(obj.b2d_id, 0);
+        }
+        if (key_state[GLFW_KEY_A])  {
+            // b2Body_ApplyForceToCenter(obj.b2d_id, {1.0f,0.0f},false);
+            b2Body_ApplyLinearImpulseToCenter(obj.b2d_id, {-1.0f,0.0f}, true);
+        }   else if (key_state[GLFW_KEY_D])  {
+            // b2Body_ApplyForceToCenter(obj.b2d_id, {-1.0f,0.0f},false);
+            b2Body_ApplyLinearImpulseToCenter(obj.b2d_id, {1.0f,0.0f}, true);
         }
         obj.rigidbody_update(raw_objects);
     }

@@ -1,4 +1,5 @@
 #include "box2d/id.h"
+#include "box2d/math_types.h"
 #include "materials.h"
 #include "app.h"
 #include <cmath>
@@ -16,8 +17,14 @@ struct RigidbodyObject;
 int next_direction(Material* material_data, DataPoint* data,int step);
 
 void toggle_debug_display();
-
-void update_forces(Material* material_date, DataPoint* data, b2BodyId body, float s_rotation, float c_rotation);
+/**
+ *  @param data the pixel being affected
+ *  @param body the id of the body containing the pixels
+ *  @param s_rotation sin of rotation
+ *  @param c_rotation cosin of rotation 
+ *  @param force acceleration + angular velocity to be applied to the pixel
+ */
+void update_forces(Material* material_date, DataPoint* data, b2BodyId body, b2Vec2 force);
 
 // Takes two positions and swaps their data in the databuffer
 void swap_cells(
@@ -101,7 +108,7 @@ struct RigidbodyObject {
     std::vector<DataPoint> data_buffer;
     bool jostled;
     b2Vec2 last_linear_velocity;
-    float  last_angular_velocity;
+    b2Vec2 acceleration;
     RigidbodyObject(size_t nbi_id, size_t ntextureLayer, b2BodyId nb2d_id,
             size_t nwidth, size_t nheight) {
         bi_id = nbi_id;
