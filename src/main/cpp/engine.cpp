@@ -5,6 +5,7 @@
 #include "box2d/math_functions.h"
 #include "box2d/math_types.h"
 #include "materials.h"
+#include "util.h"
 #include <GL/gl.h>
 #define _USE_MATH_DEFINES
 #include <cmath>
@@ -133,7 +134,12 @@ int largest_of_four(float A, float B, float C, float D) {
  *  x_vel of 1 means move facing west by 1 update
  *  @param data the particle that is being updated.
  */
-void update_forces(DataPoint* data, b2BodyId body, float s_rotation, float c_rotation) {
+void update_forces(Material* material_data, DataPoint* data, b2BodyId body, float s_rotation, float c_rotation) {
+    
+    switch (material_data[data->material].state) {
+        case GAS: if (data->material == ' ') return;
+        case SOLID: return;
+    }
 
     data->frame_x_vel = 0;
     data->frame_y_vel = 0;
@@ -165,13 +171,13 @@ const float INVROOT2 = 0.7071067810;
 
 b2Vec2 directions[] = {
     {0.0f,1.0f},
-    {INVROOT2,INVROOT2},
-    {1.0f,0.0f},
-    {INVROOT2,-INVROOT2},
-    {0.0f,-1.0f},
-    {-INVROOT2,-INVROOT2},
+    {-INVROOT2,INVROOT2},
     {-1.0f,0.0f},
-    {-INVROOT2,INVROOT2}
+    {-INVROOT2,-INVROOT2},
+    {0.0f,-1.0f},
+    {INVROOT2,-INVROOT2},
+    {1.0f,0.0f},
+    {INVROOT2,INVROOT2}
 };
 
 /**
@@ -179,7 +185,13 @@ b2Vec2 directions[] = {
  *  This should happen as many times per frame as necessary until everything has a |frame_x_vel| >= |x_vel| vica versa
  *  @param data the dominat particle that is being updated.
  */
-int next_direction(DataPoint* data,int step) {
+int next_direction(Material* material_data, DataPoint* data,int step) {
+
+    float magnitude = b2Length(data->vel);
+
+    if (rand_range(0, MAX_UPDATES) > magnitude) { return -1; }
+
+    float inv_magnitude = 1/magnitude;
     // float x_vel = data->vel.x - data->frame_x_vel;
     // float y_vel = data->vel.y - data->frame_y_vel;
 
@@ -191,10 +203,38 @@ int next_direction(DataPoint* data,int step) {
     // Compute dot product with each normalised vector for each direction and strength = how aligned this is to the vecloity
     // We set a threshold e.g. 0 for water and 0.5 for powders for which directions we can move in
 
+    // How aligned the velocity is with each cardinal direction + diagonal
     float strengths[8];
+    float s_sum = 0;
+    float threshold;
+
+    switch(material_data[data->material].state) {
+        case POWDER: threshold = 0.3f; break;
+        case LIQUID: threshold = 0.0f; break;
+        default: threshold = 0.0f;
+    }
 
     for (int i = 0; i < 8; i++) {
-        strengths[i] = b2Dot(data->vel,directions[i]);
+        strengths[i] = b2Dot(data->vel,directions[i]) * inv_magnitude;
+        if (strengths[i] > threshold) { s_sum += strengths[i]; }
+    }
+
+    // Pick a random point somewhere in the valid directions
+    float selection = rand_range(0, s_sum);
+
+    // Calculate which direction this point corresponds to.
+    for (int i = 0; i < 8; i++) {
+        if (strengths[i] > threshold) { selection -= strengths[i]; }
+        if (selection <= 0) { 
+            if (i % 2 == 1) {
+                bool choice = 0.5 < rand_range(0,1);
+                i /= 2;
+                if (choice) i++;
+            }   else {
+                i /= 2;
+            }
+            return i;
+        }
     }
 
 
@@ -232,7 +272,7 @@ int next_direction(DataPoint* data,int step) {
     //         break;
     // }
 
-    return 0;
+    return -1;
 }
 
 // The order in which top left, top right, bottom left and bottom right cells
@@ -392,20 +432,25 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
 }
 
 void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
-    if (step % 10 == 0) {
+    if (step < 100) {
         spawn_material(
                 this, 
-                width/2, 
+                width/3, 
                 height/2, 
                 'W'
-        );
+                );
+        spawn_material(
+                this, 
+                2*width/3, 
+                height/2, 
+                'S'
+                );
     }
-
     simple_margolus_update(
             material_data,
             this,
             step
-    );
+            );
 
     for (int y = 0; y < height; y++) {
         for (int x = 0; x < width; x++) {
@@ -424,13 +469,13 @@ void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
     // TODO potentially we could create an atlas and store multiple textures with offsets?
     // prob more optimal to store 1 texture per object with exact size
     glTexSubImage3D(
-        GL_TEXTURE_2D_ARRAY, 0, 
-        /*xoffset=*/0, /*yoffset=*/0, /*zoffset=*/textureLayer, 
-        width, height,1, 
-        GL_RED, 
-        GL_UNSIGNED_BYTE, 
-        render_buffer.data()
-    );
+            GL_TEXTURE_2D_ARRAY, 0, 
+            /*xoffset=*/0, /*yoffset=*/0, /*zoffset=*/textureLayer, 
+            width, height,1, 
+            GL_RED, 
+            GL_UNSIGNED_BYTE, 
+            render_buffer.data()
+            );
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
@@ -440,23 +485,25 @@ void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
  *  @param 
  */
 void simple_margolus_update(
-    Material* material_data, 
-    RigidbodyObject* ro,
-    long step
-) {
+        Material* material_data, 
+        RigidbodyObject* ro,
+        long step
+        ) {
     // return ro->data_buffer;
     b2Rot rotation = b2Body_GetRotation(ro->b2d_id);
     // rotation in radians
     float rotation_r = b2Rot_GetAngle(rotation);
 
-    float c_rotation = (GRAVITY_MAGNITUDE/PIXELS_PER_METRE) * cos(rotation_r);
-    float s_rotation = (GRAVITY_MAGNITUDE/PIXELS_PER_METRE) * sin(rotation_r);
+    // float c_rotation = (GRAVITY_MAGNITUDE) * cos(rotation_r);
+    // float s_rotation = (GRAVITY_MAGNITUDE) * sin(rotation_r);
+    float c_rotation = (GRAVITY_MAGNITUDE/(SQRT_PIXELS_PER_METRE)) * cos(rotation_r);
+    float s_rotation = (GRAVITY_MAGNITUDE/(SQRT_PIXELS_PER_METRE)) * sin(rotation_r);
 
     // Update the forces for all pixels. If the pixel is stale, don't bother
     for (int y = 0; y < ro->height; y++) {
         for (int x = 0; x < ro->width; x++) {
             if (ro->is_stale[y * ro->width + x] && ro->dirty[y * ro->width + x] < STALE_TIME) ro->dirty[y * ro->width + x] ++;
-            update_forces(&ro->data_buffer[y * ro->width + x],objects[0].b2d_id,s_rotation,c_rotation);
+            update_forces(material_data,&ro->data_buffer[y * ro->width + x],objects[0].b2d_id,s_rotation,c_rotation);
         }
     }
 
@@ -548,16 +595,16 @@ void simple_margolus_update(
                 // Pick a direction based on which if the 4 cells has the most "momentum" (velocity * mass)
                 switch (dominant) {
                     case 0: // TL
-                        direction = next_direction(&tl,step);
+                        direction = next_direction(material_data,&tl,step);
                         break;
                     case 1: // TR
-                        direction = next_direction(&tr,step);
+                        direction = next_direction(material_data,&tr,step);
                         break;
                     case 2: // BL
-                        direction = next_direction(&bl,step);
+                        direction = next_direction(material_data,&bl,step);
                         break;
                     case 3: // BR
-                        direction = next_direction(&br,step);
+                        direction = next_direction(material_data,&br,step);
                         break;
                         // If we have 0 velocity, we don't need to update
                     default:
@@ -583,7 +630,7 @@ void simple_margolus_update(
                         nx,
                         ny,
                         chunk_size
-                );
+                      );
             }
         }
         i++;
@@ -601,12 +648,12 @@ void add_body(BodyInstance bi, size_t textureLayer, b2BodyId b2d_id,size_t width
     size_t ind = raw_objects.size() - 1;
     // RigidbodyObject ro = 
     objects.push_back(RigidbodyObject(
-            ind,
-            textureLayer, 
-            b2d_id,
-            width,
-            height
-    ));
+                ind,
+                textureLayer, 
+                b2d_id,
+                width,
+                height
+                ));
 }
 
 void add_body(b2WorldId worldId, bool is_dynamic, float x_pos, float y_pos, float x_scale, float y_scale) {
@@ -664,7 +711,7 @@ b2WorldId box2d_init() {
             GL_RED, 
             GL_UNSIGNED_BYTE, 
             nullptr
-    );
+            );
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
@@ -680,7 +727,6 @@ b2WorldId box2d_init() {
     add_body(worldId, false, 0.0f, -3.00f, 5.0f, 0.2f);
 
     for (RigidbodyObject &obj : objects) {
-        b2Body_SetAngularVelocity(obj.b2d_id, M_PI/4);
     }
     return worldId;
 }
@@ -689,7 +735,15 @@ void box2d_update(b2WorldId worldId) {
     // // Not a good solution
     // float M_PI = 3.141592654;
     b2World_Step(worldId, 1.0f / (float)TARGET_FPS, B2D_SUBSTEP_COUNT);
+    bool* key_state = get_key_state();
     for (RigidbodyObject &obj : objects) {
+        if (key_state[GLFW_KEY_LEFT])  {
+            b2Body_SetAngularVelocity(obj.b2d_id, -M_PI/2);
+        }   else if (key_state[GLFW_KEY_RIGHT])  {
+            b2Body_SetAngularVelocity(obj.b2d_id, M_PI/2);
+        }   else {
+            b2Body_SetAngularVelocity(obj.b2d_id, 0);
+        }
         obj.rigidbody_update(raw_objects);
     }
 }

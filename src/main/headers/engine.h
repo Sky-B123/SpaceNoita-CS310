@@ -1,17 +1,23 @@
 #include "box2d/id.h"
 #include "materials.h"
 #include "app.h"
+#include <cmath>
 const float JOSTLE_THRESHOLD = 0.01f;
-const int PIXELS_PER_METRE = 100;
+const int PIXELS_PER_METRE = 24;
+const float SQRT_PIXELS_PER_METRE = std::sqrt(PIXELS_PER_METRE);
 
 // Strength of gravity in m/s. Also applies to pixels
 
-const float GRAVITY_MAGNITUDE = 4;
+const float GRAVITY_MAGNITUDE = 10;
 const float FRICTION = 0.9;
 
 struct RigidbodyObject;
 
+int next_direction(Material* material_data, DataPoint* data,int step);
+
 void toggle_debug_display();
+
+void update_forces(Material* material_date, DataPoint* data, b2BodyId body, float s_rotation, float c_rotation);
 
 // Takes two positions and swaps their data in the databuffer
 void swap_cells(

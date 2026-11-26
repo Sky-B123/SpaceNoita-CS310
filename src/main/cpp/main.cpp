@@ -39,13 +39,16 @@ DataPoint* init_data_buffer(int w, int h) {
 // }
 
 // Use keypressed and keyreleased to track which keys are currently held down
+
 #define NUM_KEYS 349
 
-bool key_state[NUM_KEYS];
+bool key_state[NUM_KEYS] = {};
 
-void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods)
-{
-    if (key < 0 || key >= NUM_KEYS) {
+bool* get_key_state() {return key_state;}
+
+void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
+
+   if (key < 0 || key >= NUM_KEYS) {
         std::cout << "Invalid key error" << std::endl;
     }
     // Should handle unknown key (-1)

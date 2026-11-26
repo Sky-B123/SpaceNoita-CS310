@@ -34,6 +34,8 @@ inline void u_sleep(long micros) {
 #endif
 }
 
+bool* get_key_state();
+
 // Get random float from range
 float rand_range(float start, float end);
 
