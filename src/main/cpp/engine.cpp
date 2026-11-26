@@ -208,6 +208,9 @@ int next_direction(Material* material_data, DataPoint* data,int step) {
     float s_sum = 0;
     float threshold;
 
+    // Dot products that are seen as valid directions to move in.
+    // Threshold of 0 = any positive corrolation, e.g. a liquid
+    // Threshold of INVROOT2 < t < 1 = positive corrolation must be in this direction or an adjacent diagonal direction e.g. a powder.
     switch(material_data[data->material].state) {
         case POWDER: threshold = 0.8f; break;
         case LIQUID: threshold = 0.0f; break;
@@ -434,15 +437,15 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
 void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
     for (int i = 0; i < width; i++) {
         char mat = 'I';
-        if (i < width / 2) {
+        if (i == width / 2) {
             mat = 'S';
+            spawn_material(
+                    this, 
+                    i, 
+                    height/2, 
+                    mat
+                    );
         }
-        spawn_material(
-                this, 
-                i, 
-                height/2, 
-                mat
-                );
     }
 
     simple_margolus_update(
