@@ -3,6 +3,7 @@
 #include "util.h"
 
 #include <stdlib.h>
+#include "box2d/math_types.h"
 // Information about a given material, from materials.json
 // NOTE for code that should be OpenCL compatable, structs should always be used
 // over classes, as OpenCL essentially has base C features only
@@ -16,8 +17,7 @@ struct Material {
 // The data stored in each cell
 struct DataPoint {
     char material='S';      // The material type stored
-    float x_vel;        // Velocity
-    float y_vel;
+    b2Vec2 vel;
     float frame_x_vel;  // How much the particle has moved this frame
     float frame_y_vel;
     int chunk_id;       // Assuming these will be useful in future

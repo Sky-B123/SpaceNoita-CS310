@@ -3,10 +3,15 @@
 #include "app.h"
 const float JOSTLE_THRESHOLD = 0.01f;
 const int PIXELS_PER_METRE = 100;
+
+// Strength of gravity in m/s. Also applies to pixels
+
+const float GRAVITY_MAGNITUDE = 4;
+const float FRICTION = 0.9;
+
 struct RigidbodyObject;
 
 void toggle_debug_display();
-
 
 // Takes two positions and swaps their data in the databuffer
 void swap_cells(

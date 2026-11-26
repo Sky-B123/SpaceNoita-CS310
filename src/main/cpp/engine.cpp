@@ -3,6 +3,7 @@
 #include "box2d/box2d.h"
 #include "box2d/id.h"
 #include "box2d/math_functions.h"
+#include "box2d/math_types.h"
 #include "materials.h"
 #include <GL/gl.h>
 #define _USE_MATH_DEFINES
@@ -10,6 +11,7 @@
 #include <math.h>
 #include <unordered_map>
 #include <vector>
+#include<numbers>
 
 // Array storing all textures for object data
 GLuint textureArrayID;
@@ -64,8 +66,7 @@ void spawn_material(
 ){
     if (ro->data_buffer[y * ro->width + x].material == ' ') {
         ro->data_buffer[y * ro->width + x].material = material_id;
-        ro->data_buffer[y * ro->width + x].x_vel = x_vel;
-        ro->data_buffer[y * ro->width + x].y_vel = y_vel;
+        ro->data_buffer[y * ro->width + x].vel = {x_vel,y_vel};
         ro->data_buffer[y * ro->width + x].frame_x_vel = 0;
         ro->data_buffer[y * ro->width + x].frame_y_vel = 0;
         ro->data_buffer[y * ro->width + x].chunk_id = 0;
@@ -126,8 +127,6 @@ int largest_of_four(float A, float B, float C, float D) {
     }
 }
 
-const float GRAVITY_MAGNITUDE = 0.2;
-const float FRICTION = 0.9;
 /**
  *  Apply friction and gravity to the particle's velocities.
  *  Reset the frame_velocity, i.e. how much the particle has moved this frame
@@ -140,17 +139,17 @@ void update_forces(DataPoint* data, b2BodyId body, float s_rotation, float c_rot
     data->frame_y_vel = 0;
     
     // apply gravity
-    data->x_vel += s_rotation;
-    data->y_vel += c_rotation;
+    data->vel.x += s_rotation;
+    data->vel.y += c_rotation;
     // clamp speed to MAX_UPDATES / frame
-    float magnitude = data->x_vel * data->x_vel + data->y_vel * data->y_vel;
+    float magnitude = data->vel.x * data->vel.x + data->vel.y * data->vel.y;
     if (magnitude > MAX_UPDATES2) {
-        data->x_vel = data->x_vel * MAX_UPDATES / std::sqrt(magnitude);
-        data->y_vel = data->y_vel * MAX_UPDATES / std::sqrt(magnitude);
+        data->vel.x = data->vel.x * MAX_UPDATES / std::sqrt(magnitude);
+        data->vel.y = data->vel.y * MAX_UPDATES / std::sqrt(magnitude);
     }
     // apply friction
-    data->x_vel *= FRICTION;
-    data->y_vel *= FRICTION;
+    data->vel.x *= FRICTION;
+    data->vel.y *= FRICTION;
 }
 
 unsigned int randint(int step, int x, int y) {
@@ -161,50 +160,79 @@ unsigned int randint(int step, int x, int y) {
     }
     return bit;
 }
+
+const float INVROOT2 = 0.7071067810;
+
+b2Vec2 directions[] = {
+    {0.0f,1.0f},
+    {INVROOT2,INVROOT2},
+    {1.0f,0.0f},
+    {INVROOT2,-INVROOT2},
+    {0.0f,-1.0f},
+    {-INVROOT2,-INVROOT2},
+    {-1.0f,0.0f},
+    {-INVROOT2,INVROOT2}
+};
+
 /**
  *  Choose the next direction for the next update, based on the dominant particle's velocity (one with highest velocity^2 * mass^2)
  *  This should happen as many times per frame as necessary until everything has a |frame_x_vel| >= |x_vel| vica versa
  *  @param data the dominat particle that is being updated.
  */
 int next_direction(DataPoint* data,int step) {
-    float x_vel = data->x_vel - data->frame_x_vel;
-    float y_vel = data->y_vel - data->frame_y_vel;
+    // float x_vel = data->vel.x - data->frame_x_vel;
+    // float y_vel = data->vel.y - data->frame_y_vel;
 
-    // float rotation_angle = atan2(x_vel, y_vel);
-    // Select which direction has the most magnitude
-    int rotation_direction = largest_of_four(y_vel, -x_vel, -y_vel, x_vel) % 4;
-    // int n_rotation_direction = (rotation_direction + 1) % 4;
+    // Randomly choose between 8 directions (4 cardinals and 50/50 of each)
     
-    int direction = rotation_direction;
+    // Assign a dominance to each direction
+    // Generate a random number and based on the distribution of dominance values choose this direction
 
-    switch (direction) {
-        case 0:
-            data->frame_y_vel++;
-            if (data->frame_y_vel > data->y_vel) {
-                data->frame_y_vel = data->y_vel;
-            }
-            break;
-        case 1:
-            data->frame_x_vel--;
-            if (data->frame_x_vel < data->x_vel) {
-                data->frame_x_vel = data->x_vel;
-            }
-            break;
-        case 2:
-            data->frame_y_vel--;
-            if (data->frame_y_vel < data->y_vel) {
-                data->frame_y_vel = data->y_vel;
-            }
-            break;
-        case 3:
-            data->frame_x_vel++;
-            if (data->frame_x_vel > data->x_vel) {
-                data->frame_x_vel = data->x_vel;
-            }
-            break;
+    // Compute dot product with each normalised vector for each direction and strength = how aligned this is to the vecloity
+    // We set a threshold e.g. 0 for water and 0.5 for powders for which directions we can move in
+
+    float strengths[8];
+
+    for (int i = 0; i < 8; i++) {
+        strengths[i] = b2Dot(data->vel,directions[i]);
     }
 
-    return direction;
+
+    // // float rotation_angle = atan2(x_vel, y_vel);
+    // // Select which direction has the most magnitude
+    // int rotation_direction = largest_of_four(y_vel, -x_vel, -y_vel, x_vel) % 4;
+    // // int n_rotation_direction = (rotation_direction + 1) % 4;
+    //
+    // int direction = rotation_direction;
+    //
+    // switch (direction) {
+    //     case 0:
+    //         data->frame_y_vel++;
+    //         if (data->frame_y_vel > data->vel.y) {
+    //             data->frame_y_vel = data->vel.y;
+    //         }
+    //         break;
+    //     case 1:
+    //         data->frame_x_vel--;
+    //         if (data->frame_x_vel < data->vel.x) {
+    //             data->frame_x_vel = data->vel.x;
+    //         }
+    //         break;
+    //     case 2:
+    //         data->frame_y_vel--;
+    //         if (data->frame_y_vel < data->vel.y) {
+    //             data->frame_y_vel = data->vel.y;
+    //         }
+    //         break;
+    //     case 3:
+    //         data->frame_x_vel++;
+    //         if (data->frame_x_vel > data->vel.x) {
+    //             data->frame_x_vel = data->vel.x;
+    //         }
+    //         break;
+    // }
+
+    return 0;
 }
 
 // The order in which top left, top right, bottom left and bottom right cells
@@ -421,8 +449,8 @@ void simple_margolus_update(
     // rotation in radians
     float rotation_r = b2Rot_GetAngle(rotation);
 
-    float c_rotation = GRAVITY_MAGNITUDE * cos(rotation_r);
-    float s_rotation = GRAVITY_MAGNITUDE * sin(rotation_r);
+    float c_rotation = (GRAVITY_MAGNITUDE/PIXELS_PER_METRE) * cos(rotation_r);
+    float s_rotation = (GRAVITY_MAGNITUDE/PIXELS_PER_METRE) * sin(rotation_r);
 
     // Update the forces for all pixels. If the pixel is stale, don't bother
     for (int y = 0; y < ro->height; y++) {
@@ -491,29 +519,29 @@ void simple_margolus_update(
                 // Calculate the momentum for each cell (sqaured length of velocity * density)
                 // The highest momentum determines which direction this cell should update in.
                 // Should account for the frame distance travelled
-                float momentum_tl =  (tl.x_vel - tl.frame_x_vel) * (tl.x_vel - tl.frame_x_vel)
-                    +   (tl.y_vel - tl.frame_y_vel) * (tl.y_vel-tl.frame_y_vel);
-                float momentum_tr =   (tr.x_vel - tr.frame_x_vel) * (tr.x_vel - tr.frame_x_vel)
-                    +   (tr.y_vel - tr.frame_y_vel) * (tr.y_vel-tr.frame_y_vel);
-                float momentum_bl =   (bl.x_vel - bl.frame_x_vel) * (bl.x_vel - bl.frame_x_vel)
-                    +   (bl.y_vel - bl.frame_y_vel) * (bl.y_vel-bl.frame_y_vel);
-                float momentum_br =   (br.x_vel - br.frame_x_vel) * (br.x_vel - br.frame_x_vel)
-                    +  (br.y_vel - br.frame_y_vel) * (br.y_vel-br.frame_y_vel);
+                float momentum_tl =  (tl.vel.x - tl.frame_x_vel) * (tl.vel.x - tl.frame_x_vel)
+                    +   (tl.vel.y - tl.frame_y_vel) * (tl.vel.y-tl.frame_y_vel);
+                float momentum_tr =   (tr.vel.x - tr.frame_x_vel) * (tr.vel.x - tr.frame_x_vel)
+                    +   (tr.vel.y - tr.frame_y_vel) * (tr.vel.y-tr.frame_y_vel);
+                float momentum_bl =   (bl.vel.x - bl.frame_x_vel) * (bl.vel.x - bl.frame_x_vel)
+                    +   (bl.vel.y - bl.frame_y_vel) * (bl.vel.y-bl.frame_y_vel);
+                float momentum_br =   (br.vel.x - br.frame_x_vel) * (br.vel.x - br.frame_x_vel)
+                    +  (br.vel.y - br.frame_y_vel) * (br.vel.y-br.frame_y_vel);
                 // Move cells many times per update, moving as the dominant is moving for this update. Don't know initially how many times a given grid will need to update
 
                 // Get the highest momentum and get the right direction from this.
                 int dominant = largest_of_four(momentum_tl, momentum_tr, momentum_bl, momentum_br);
-                float grid_momentum = -1;
-                switch (dominant) {
-                    case 0: grid_momentum = momentum_tl; break;
-                    case 1: grid_momentum = momentum_tr; break;
-                    case 2: grid_momentum = momentum_bl; break;
-                    case 3: grid_momentum = momentum_br; break;
-                }
-                if (grid_momentum < 1) continue; 
+                // float grid_momentum = -1;
+                // switch (dominant) {
+                //     case 0: grid_momentum = momentum_tl; break;
+                //     case 1: grid_momentum = momentum_tr; break;
+                //     case 2: grid_momentum = momentum_bl; break;
+                //     case 3: grid_momentum = momentum_br; break;
+                // }
+                // if (grid_momentum < 1) continue; 
 
-                // std::cout << "Frame 1: |" << tl.x_vel << ":" << tl.frame_x_vel << "," << tl.y_vel << ":" << tl.frame_y_vel << " , " << tr.x_vel <<":" << tr.frame_x_vel << "," << tr.y_vel << ":" << tr.frame_y_vel << "|" << std::endl
-                //           << "Frame 1: |" << bl.x_vel << ":" << bl.frame_x_vel << "," << bl.y_vel << ":" << bl.frame_y_vel << " , " << br.x_vel <<":" << br.frame_x_vel << "," << tr.y_vel << ":" << tr.frame_y_vel << "|" << std::endl;
+                // std::cout << "Frame 1: |" << tl.vel.x << ":" << tl.frame_x_vel << "," << tl.vel.y << ":" << tl.frame_y_vel << " , " << tr.vel.x <<":" << tr.frame_x_vel << "," << tr.vel.y << ":" << tr.frame_y_vel << "|" << std::endl
+                //           << "Frame 1: |" << bl.vel.x << ":" << bl.frame_x_vel << "," << bl.vel.y << ":" << bl.frame_y_vel << " , " << br.vel.x <<":" << br.frame_x_vel << "," << tr.vel.y << ":" << tr.frame_y_vel << "|" << std::endl;
 
                 resolved_velocity = false;
 
@@ -537,8 +565,8 @@ void simple_margolus_update(
                 }
 
 
-                // std::cout << "Frame 2: |" << tl.x_vel << ":" << tl.frame_x_vel << "," << tl.y_vel << ":" << tl.frame_y_vel << " , " << tr.x_vel <<":" << tr.frame_x_vel << "," << tr.y_vel << ":" << tr.frame_y_vel << "|" << std::endl
-                //           << "Frame 2: |" << bl.x_vel << ":" << bl.frame_x_vel << "," << bl.y_vel << ":" << bl.frame_y_vel << " , " << br.x_vel <<":" << br.frame_x_vel << "," << tr.y_vel << ":" << tr.frame_y_vel << "|" << std::endl;
+                // std::cout << "Frame 2: |" << tl.vel.x << ":" << tl.frame_x_vel << "," << tl.vel.y << ":" << tl.frame_y_vel << " , " << tr.vel.x <<":" << tr.frame_x_vel << "," << tr.vel.y << ":" << tr.frame_y_vel << "|" << std::endl
+                //           << "Frame 2: |" << bl.vel.x << ":" << bl.frame_x_vel << "," << bl.vel.y << ":" << bl.frame_y_vel << " , " << br.vel.x <<":" << br.frame_x_vel << "," << tr.vel.y << ":" << tr.frame_y_vel << "|" << std::endl;
 
                 // tl, tr, bl or br have been updated by calling next_direction (potentially all 4) so this needs to be written BACK to 
                 // the data_buffer
