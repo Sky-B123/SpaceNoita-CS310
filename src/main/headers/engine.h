@@ -10,7 +10,7 @@ const float SQRT_PIXELS_PER_METRE = std::sqrt(PIXELS_PER_METRE);
 // Strength of gravity in m/s. Also applies to pixels
 
 const float GRAVITY_MAGNITUDE = 10;
-const float FRICTION = 0.9;
+// const float FRICTION = 0.9;
 
 struct RigidbodyObject;
 
