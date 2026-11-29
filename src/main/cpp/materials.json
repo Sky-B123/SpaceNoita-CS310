@@ -5,6 +5,12 @@
         "density":1500,
         "state":"powder"
     },
+    "V":{
+        "name":"Vacuum",
+        "colour":"#000000",
+        "density":-90000,
+        "state":"liquid"
+    },
     "C":{
         "name":"Coal",
         "colour":"#111111",
@@ -33,7 +39,7 @@
         "name":"Air",
         "colour":"#009977",
         "density":2,
-        "state":"gas"
+        "state":"liquid"
     },
     "s":{
         "name":"Steam",

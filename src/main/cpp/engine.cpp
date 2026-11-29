@@ -65,7 +65,7 @@ void spawn_material(
         char material_id, 
         float x_vel, float y_vel
         ){
-    if (ro->data_buffer[y * ro->width + x].material == ' ') {
+    if (ro->data_buffer[y * ro->width + x].material == 'V') {
         ro->data_buffer[y * ro->width + x].material = material_id;
         ro->data_buffer[y * ro->width + x].vel = {x_vel,y_vel};
         ro->data_buffer[y * ro->width + x].frame_x_vel = 0;
@@ -347,91 +347,88 @@ void update(
 
     /** Defines the rules for when to swap cells **/
 
-    // Constant, related to the "shape" of the object, not really relevant here
-    float cooficient = 0.1 / PIXELS_PER_METRE / PIXELS_PER_METRE;
+
+    // We want a maths function that is 1 at x=0 and approaches 0 as x tends to infinity, then we can set 
+    // the chance of updating to the density difference passed through this function
+    // This is y=c/x + c
+    float coefficient = 1000;
+    float minimum = 0.3;
 
     // Vertical rules, [' ] -> [. ] & [ '] -> [ .] (and [''] -> [..])
     if (tl_density > bl_density) {
         if ((tl_state == POWDER || tl_state == LIQUID || tl_state == GAS) && bl_state != SOLID) {
-            float density_dif = bl_density;
-            float speed2 = b2LengthSquared(tl.vel);
-            b2Vec2 resisitance = {0,-cooficient * density_dif * speed2};
-            // tl.vel += resisitance;
-            swap_cells(ro,index1,index3);
-            swapped = true;
+            float density_dif = tl_density - bl_density;
+
+            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+                swap_cells(ro,index1,index3);
+                swapped = true;
+            }
         }
     }
     if (tr_density > br_density) {
         if ((tr_state == POWDER || tr_state == LIQUID || tr_state == GAS) && br_state != SOLID) {
-            float density_dif = br_density;
-            float speed2 = b2LengthSquared(tr.vel);
-            b2Vec2 resisitance = {0,-cooficient * density_dif * speed2};
-            // tr.vel += resisitance;
-            swap_cells(ro,index2,index4);
-            swapped = true;
+            float density_dif = tr_density - br_density;
+            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+                swap_cells(ro,index2,index4);
+                swapped = true;
+            }
         }
     }
 
     // Diagonal rules, [: ] -> [..] & [ :] -> [..] 
     if (!swapped && tl_density > br_density) {
         if ((tl_state == POWDER || tl_state == LIQUID || tl_state == GAS) && br_state != SOLID) {
-            float density_dif = br_density;
-            float speed2 = b2LengthSquared(tl.vel);
-            b2Vec2 resisitance = {-INVROOT2,-INVROOT2 * cooficient * density_dif * speed2};
-            // tl.vel += resisitance;
-            swap_cells(ro,index1,index4);
-            swapped = true;
+            float density_dif = tl_density - br_density;
+            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+                swap_cells(ro,index1,index4);
+                swapped = true;
+            }
         }
     }
     if (!swapped && tr_density > bl_density) {
         if ((tr_state == POWDER || tr_state == LIQUID || tr_state == GAS) && bl_state != SOLID) {
-            float density_dif = bl_density;
-            float speed2 = b2LengthSquared(tr.vel);
-            b2Vec2 resisitance = {INVROOT2,-INVROOT2 * cooficient * density_dif * speed2};
-            // tr.vel += resisitance;
-            swap_cells(ro,index2,index3);
-            swapped = true;
+            float density_dif = tr_density - bl_density;
+            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+                swap_cells(ro,index2,index3);
+                swapped = true;
+            }
         }
     }
     // Horizontal rules, [. ] -> [ .] & [:.] -> [.:] (and their mirrors)
     if (!swapped && tl_density > tr_density) {
         if ((tl_state == LIQUID || tl_state == GAS) && tr_state != SOLID) {
-            float density_dif = tr_density;
-            float speed2 = b2LengthSquared(tl.vel);
-            b2Vec2 resisitance = {-cooficient * density_dif * speed2,0};
-            // tl.vel += resisitance;
-            swap_cells(ro,index1,index2);
-            swapped = true;
+            float density_dif = tl_density - tr_density;
+            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+                swap_cells(ro,index1,index2);
+                swapped = true;
+            }
         }
     }
     if (!swapped && bl_density > br_density) {
         if ((bl_state == LIQUID || bl_state == GAS) && br_state != SOLID) {
-            float density_dif = br_density;
-            float speed2 = b2LengthSquared(bl.vel);
-            b2Vec2 resisitance = {-cooficient * density_dif * speed2,0};
-            // bl.vel += resisitance;
-            swap_cells(ro,index3,index4);
-            swapped = true;
+            float density_dif = bl_density - br_density;
+            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+                swap_cells(ro,index3,index4);
+                swapped = true;
+            }
         }
     }
     if (!swapped && tr_density > tl_density) {
         if ((tr_state == LIQUID || tr_state == GAS) && tl_state != SOLID) {
-            float density_dif = tl_density;
-            float speed2 = b2LengthSquared(tr.vel);
-            b2Vec2 resisitance = {cooficient * density_dif * speed2,0};
-            // tr.vel += resisitance;
-            swap_cells(ro,index2,index1);
-            swapped = true;
+            float density_dif = tr_density - tl_density;
+            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+                swap_cells(ro,index2,index1);
+                swapped = true;
+            }
         }
     }
     if (!swapped && br_density > bl_density) {
         if ((br_state == LIQUID || br_state == GAS) && bl_state != SOLID) {
-            float density_dif = bl_density;
-            float speed2 = b2LengthSquared(br.vel);
-            b2Vec2 resisitance = {cooficient * density_dif * speed2,0};
-            // br.vel += resisitance;
-            swap_cells(ro,index4,index3);
-            swapped = true;
+            float density_dif = br_density - bl_density;
+            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+                swap_cells(ro,index4,index3);
+                swapped = true;
+            }
         }
     }
 
@@ -442,6 +439,10 @@ void update(
         ro->dirty[index3] = 0;
         ro->dirty[index4] = 0;
     }   else {
+        tl.vel *= FRICTION;
+        tr.vel *= FRICTION;
+        bl.vel *= FRICTION;
+        br.vel *= FRICTION;
         ro->is_stale[index1] = true;
         ro->is_stale[index2] = true;
         ro->is_stale[index3] = true;
@@ -460,15 +461,21 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
     raw_objects[bi_id].x_pos = position.x;
     raw_objects[bi_id].y_pos = -position.y;
 
-    
+
     acceleration = velocity - last_linear_velocity;
 
     last_linear_velocity = velocity;
 }
 
 void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
-    for (int i = width / 2 - 5; i < width/2 + 5; i++) {
-        spawn_material(this, i, 1, 'W');
+    if (step < 500) {
+        char mat;
+        for (int i = width / 2 - 5; i < width/2 + 5; i++) {
+            if (i < width/2) mat = 'W';
+            else mat = 'S';
+            spawn_material(this, i, 1, mat);
+            spawn_material(this, i, height-2, ' ');
+        }
     }
 
     simple_margolus_update(
@@ -483,11 +490,6 @@ void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
             if (debug_display)  render_buffer[y*width + x] = dirty[y * width + x];
         }
     }
-
-    // Use the data_buffer to compute the next gamestate, and update what the render_buffer sees.
-    // render_buffer = update_step(render_buffer,data_buffer,dirty,step,1);
-
-    // step = step + 1;
 
     // Update the texture to store the render_buffer's data.
     glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayID);
@@ -544,9 +546,9 @@ void simple_margolus_update(
         for (int x = 0; x < ro->width; x++) {
             if (ro->is_stale[y * ro->width + x] && ro->dirty[y * ro->width + x] < STALE_TIME) ro->dirty[y * ro->width + x] ++;
             // Vector from the centre of the body to each pixel. This is then rotated to give the perpendicular force vector
-            from_centre = {-((float)(ro->height) / 2 - y), (float)(ro->width) / 2 - x};
+            from_centre = {((float)(ro->height) / 2 - y),-((float)(ro->width) / 2 - x)};
             // Moment = distance from centre * angular velocity, applied perpendicular to the centre
-            b2Vec2 n_force = force + (from_centre * (angular_vel / PIXELS_PER_METRE));
+            b2Vec2 n_force = force + (from_centre * (angular_vel / PIXELS_PER_METRE / SQRT_PIXELS_PER_METRE));
             // Update the forces stored inside each pixel
             update_forces(
                     material_data,
@@ -680,7 +682,7 @@ void simple_margolus_update(
                         nx,
                         ny,
                         chunk_size
-                );
+                      );
             }
         }
         i++;
@@ -706,7 +708,7 @@ void add_body(BodyInstance bi, size_t textureLayer, b2BodyId b2d_id,size_t width
                 ));
     for (int i = 0; i < width; i++) {
         for (int j = height / 2; j < height; j++) {
-            spawn_material(&objects.back(), i, j, 'O');
+            // spawn_material(&objects.back(), i, j, 'O');
         }
     }
 }
@@ -793,9 +795,9 @@ void box2d_update(b2WorldId worldId) {
     bool* key_state = get_key_state();
     for (RigidbodyObject &obj : objects) {
         if (key_state[GLFW_KEY_LEFT])  {
-            b2Body_SetAngularVelocity(obj.b2d_id, M_PI);
+            b2Body_ApplyAngularImpulse(obj.b2d_id, 5,true);
         }   else if (key_state[GLFW_KEY_RIGHT])  {
-            b2Body_SetAngularVelocity(obj.b2d_id, -M_PI);
+            b2Body_ApplyAngularImpulse(obj.b2d_id, -5,true);
         }   else {
             // b2Body_SetAngularVelocity(obj.b2d_id, 0);
         }

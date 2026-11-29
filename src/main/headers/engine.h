@@ -8,9 +8,9 @@ const int PIXELS_PER_METRE = 100;
 const float SQRT_PIXELS_PER_METRE = std::sqrt(PIXELS_PER_METRE);
 
 // Strength of gravity in m/s. Also applies to pixels
-
-const float GRAVITY_MAGNITUDE = 10;
-// const float FRICTION = 0.9;
+const float GRAVITY_MAGNITUDE = 1;
+// Loss in velocity after a pixel fails to move, so static areas tend to 0 motion
+const float FRICTION = 0.96;
 
 struct RigidbodyObject;
 
@@ -114,10 +114,10 @@ struct RigidbodyObject {
         b2d_id = nb2d_id;
         width = nwidth;
         height = nheight;
-        render_buffer = std::vector<char>(width * height,' ');
+        render_buffer = std::vector<char>(width * height,'V');
         dirty = std::vector<char>(width * height,STALE_TIME);
         is_stale = std::vector<char>(width * height,false);
-        data_buffer = std::vector<DataPoint>(width * height,{' '});
+        data_buffer = std::vector<DataPoint>(width * height,{'V'});
         jostled=false;
         for (int i = 0; i < width; i++) {
             data_buffer[i] = {'R'};
