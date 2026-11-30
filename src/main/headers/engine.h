@@ -8,7 +8,7 @@ const int PIXELS_PER_METRE = 100;
 const float SQRT_PIXELS_PER_METRE = std::sqrt(PIXELS_PER_METRE);
 
 // Strength of gravity in m/s. Also applies to pixels
-const float GRAVITY_MAGNITUDE = 0;
+const float GRAVITY_MAGNITUDE = 10;
 // Loss in velocity after a pixel fails to move, so static areas tend to 0 motion
 const float FRICTION = 0.96;
 
@@ -64,8 +64,7 @@ void simple_margolus_update(
 void update(
     RigidbodyObject* ro,
     int direction, 
-    int nx, int ny, 
-    size_t chunk_size
+    int nx, int ny
 );
 
 /**
@@ -118,8 +117,8 @@ struct RigidbodyObject {
         data_buffer = std::vector<DataPoint>(width * height,{'V'});
         jostled=false;
         for (int i = 0; i < width; i++) {
-            data_buffer[i] = {'R'};
-            data_buffer[(height-1)*width + i] = {'R'};
+            // data_buffer[i] = {'R'};
+            // data_buffer[(height-1)*width + i] = {'R'};
         }
         for (int i = 1; i < height-1; i++) {
             data_buffer[(i) * width] = {'R'};

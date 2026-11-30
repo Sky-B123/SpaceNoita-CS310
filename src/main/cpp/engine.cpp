@@ -65,9 +65,10 @@ void spawn_material(
         char material_id, 
         float x_vel, float y_vel
         ){
+    ro->data_buffer[y * ro->width + x].vel = {x_vel,y_vel};
     if (get_material_data(ro->data_buffer[y * ro->width + x].material).density < get_material_data(material_id).density) {
         ro->data_buffer[y * ro->width + x].material = material_id;
-        ro->data_buffer[y * ro->width + x].vel = {x_vel,y_vel};
+        // ro->data_buffer[y * ro->width + x].vel = {x_vel,y_vel};
         ro->data_buffer[y * ro->width + x].chunk_id = 0;
         ro->data_buffer[y * ro->width + x].body_id = 0;
         ro->dirty[y * ro->width + x] = 0; 
@@ -255,8 +256,7 @@ int orderings[] = {
 void update(
         RigidbodyObject* ro,
         int direction, 
-        int nx, int ny, 
-        size_t chunk_size
+        int nx, int ny
         ) {
     // Basecase: no velocities in the cell so just return
     if (direction == -1) {
@@ -266,12 +266,15 @@ void update(
     direction = direction % 4;
 
     size_t indicies[] = {
-        ny * (chunk_size) + nx,                                      // [' ]
-        ny * (chunk_size) + (nx+1) % chunk_size,                     // [ ']
-        (((ny+1)%chunk_size) * (chunk_size)) + nx,                   // [. ]
-        (((ny+1)%chunk_size) * (chunk_size)) + (nx+1) % chunk_size   // [ .]
+        ny * (ro->width) + nx,                                      // [' ]
+        ny * (ro->width) + (nx+1) % ro->width,                     // [ ']
+        (((ny+1)%ro->height) * (ro->width)) + nx,                   // [. ]
+        (((ny+1)%ro->height) * (ro->width)) + (nx+1) % ro->width   // [ .]
     };
 
+    if (nx == 0 || nx == ro->width - 1 || ny == 0 || ny == ro->height - 1) { 
+
+    }
 
     // Which direction is "up"? 0 -> North, 1 -> East etc.
     // We assume direction is 0, then calculate what it should be for this cell
@@ -288,8 +291,6 @@ void update(
     DataPoint &tr = ro->data_buffer[index2];
     DataPoint &bl = ro->data_buffer[index3];
     DataPoint &br = ro->data_buffer[index4];
-
-    bool is_x = direction == 1 || direction == 3;
 
     // Get the corresponding densities and states
     int tl_density = get_material_data(tl.material).density;
@@ -400,10 +401,11 @@ void update(
         ro->dirty[index3] = 0;
         ro->dirty[index4] = 0;
     }   else {
-        tl.vel *= FRICTION;
-        tr.vel *= FRICTION;
-        bl.vel *= FRICTION;
-        br.vel *= FRICTION;
+        b2Vec2 n_vel = (tl.vel + tr.vel + bl.vel + br.vel) * FRICTION * 0.25;
+        tl.vel = n_vel;
+        tr.vel = n_vel;
+        bl.vel = n_vel;
+        br.vel = n_vel;
         ro->is_stale[index1] = true;
         ro->is_stale[index2] = true;
         ro->is_stale[index3] = true;
@@ -431,8 +433,8 @@ void RigidbodyObject::fallingsand_update(int step) {
         char mat;
         for (int i = width / 2 - 5; i < width/2 + 5; i++) {
             if (i < width/2) mat = 'W';
-            else mat = 'I';
-            spawn_material(this, i, 1, mat,0,3);
+            else mat = 'O';
+            spawn_material(this, i, height/2, mat,0,3);
         }
 
     simple_margolus_update(
@@ -520,30 +522,28 @@ void simple_margolus_update(
         resolved_velocity = true;
         for (int y = 0; y < ro->height / 2; y++) {
             for (int x = 0; x < ro->width / 2; x++) {
-
                 float force_update = 0;
-                int chunk_size = ro->width;
 
                 // Get the normalised x,y position for the top left corner
                 int nx = 2*x + ((step+i)%2);
                 int ny = 2*y + ((step+i)%2);
 
                 // This isn't really working, without a solid rock barrier we get corruption at the world edge
-                if (nx >= ro->width-1 || nx < 0 || ny >= ro->height-1 || ny < 0) continue;
+                // if (nx >= ro->width-1 || nx < 0 || ny >= ro->height-1 || ny < 0) continue;
 
                 // If there are no dirty cells we can skip
                 if (ro->jostled &&
-                        ro->dirty[ny * (chunk_size) + nx] >= STALE_TIME &&                                      // [' ]
-                        ro->dirty[ny * (chunk_size) + (nx+1) % chunk_size] >= STALE_TIME &&                     // [ ']
-                        ro->dirty[(((ny+1)%chunk_size) * (chunk_size)) + nx] >= STALE_TIME &&                   // [. ]
-                        ro->dirty[(((ny+1)%chunk_size) * (chunk_size)) + (nx+1) % chunk_size] >= STALE_TIME     // [ .]
+                        ro->dirty[ny * (ro->width) + nx] >= STALE_TIME &&                                     // [' ]
+                        ro->dirty[ny * (ro->width) + (nx+1) % ro->width] >= STALE_TIME &&                     // [ ']
+                        ro->dirty[(((ny+1)%ro->height) * (ro->width)) + nx] >= STALE_TIME &&                  // [. ]
+                        ro->dirty[(((ny+1)%ro->height) * (ro->width)) + (nx+1) % ro->width] >= STALE_TIME     // [ .]
                    ) {ro->jostled = false; continue; }
 
-                int indicies[] = {
-                    ny * (chunk_size) + nx,                                      // [' ]
-                    ny * (chunk_size) + (nx+1) % chunk_size,                     // [ ']
-                    (((ny+1)%chunk_size) * (chunk_size)) + nx,                   // [. ]
-                    (((ny+1)%chunk_size) * (chunk_size)) + (nx+1) % chunk_size   // [ .]
+                size_t indicies[] = {
+                    ny * (ro->width) + nx,                                      // [' ]
+                    ny * (ro->width) + (nx+1) % ro->width,                     // [ ']
+                    (((ny+1)%ro->height) * (ro->width)) + nx,                   // [. ]
+                    (((ny+1)%ro->height) * (ro->width)) + (nx+1) % ro->width   // [ .]
                 };
 
 
@@ -551,10 +551,10 @@ void simple_margolus_update(
                 // We assume direction is 0, then calculate what it should be for this cell
                 int direction = 0;
 
-                int index1 = ny * (chunk_size) + nx;
-                int index2 = ny * (chunk_size) + (nx+1)%chunk_size;
-                int index3 = ((ny+1)%chunk_size) * (chunk_size) + nx;
-                int index4 = ((ny+1)%chunk_size) * (chunk_size) + (nx+1) % chunk_size;
+                int index1 = indicies[0];
+                int index2 = indicies[1];
+                int index3 = indicies[2];
+                int index4 = indicies[3];
 
                 // Get the data from the cell, oriented with the top cells pointing towards [direction] 
                 // and the bottom cells pointing away.
@@ -615,8 +615,7 @@ void simple_margolus_update(
                         ro, 
                         direction,
                         nx,
-                        ny,
-                        chunk_size
+                        ny
                       );
             }
         }
@@ -715,7 +714,7 @@ b2WorldId box2d_init() {
     // Size in metres
     // add_body(worldId, true, -3.00f, 0.0f, 0.5f, 0.5f);
     // add_body(worldId, true, 0.0f, 0.0f, 0.75f, 0.75f);
-    add_body(worldId, true, 0.00f, 0.0f, 2.00f, 2.00f);
+    add_body(worldId, true, 0.00f, 0.0f, 2.00f, 1.00f);
     // add_body(worldId, false, -4.5f, 0.0f, 0.1f, 10.0f);
     // add_body(worldId, false, 4.5f,  0.0f, 0.1f, 10.0f);
     add_body(worldId, false, 0.0f, -2.50f, 10.0f, 0.1f);

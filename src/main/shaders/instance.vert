@@ -18,13 +18,12 @@ flat out int vTexLayer;
 
 void main() {
 
-    // Size of each pixel in the world
-    // vec2 uvMax = (instance_scale * 2.0) / uMaxTexSize;
+    vec2 scaled = aPos * instance_scale;
     // rotate the unit quad corner
     float c = cos(-instance_angle), s = sin(-instance_angle);
-    vec2 rotated = vec2(aPos.x * c - aPos.y * s,
-                        aPos.x * s + aPos.y * c);
-    vec2 world = instance_pos + rotated * (instance_scale);
+    vec2 rotated = vec2(scaled.x * c - scaled.y * s,
+                        scaled.x * s + scaled.y * c);
+    vec2 world = instance_pos + rotated;
 
     // Scale the world to the screen dimensions, sized so each pixel is [zoom] pixels big
     vec2 ndc = (world / uWorldSize / 4) * uZoom * uPixelsPerMetre;
