@@ -16,10 +16,6 @@
 #include"util.h"
 #include"engine.h"
 
-Material* material_data = new Material[256];
-float* colours = new float[256 * 3];
-
-
 DataPoint* init_data_buffer(int w, int h) {
     DataPoint* data_buffer = new DataPoint[w*h];
     for (int y = 0; y < h; y++) {
@@ -195,10 +191,7 @@ int main(){
 
     // =========================== Initialise buffers ===============
 
-    for (int material_code = 0; material_code < 256; material_code++) {
-        material_data[material_code] = {0};
-    }
-    load_materials(colours,material_data);
+    load_materials();
 
     // Create a VBO to hold our pixel data 
     glGenBuffers(1, &pixel_vbo);
@@ -218,7 +211,7 @@ int main(){
     if (colours_loc == -1) {
         fprintf(stderr, "Warning: 'colours' uniform not found in shader\n");
     } else {
-        glUniform1fv(colours_loc, 256 * 3, colours);
+        glUniform1fv(colours_loc, 256 * 3, get_material_colours());
     } 
     // Sends the world dimensions to the shader    
     GLint world_size_loc = glGetUniformLocation(instance_shader_program, "uWorldSize");
@@ -343,7 +336,7 @@ int main(){
         glClear(GL_COLOR_BUFFER_BIT);
 
         box2d_update(worldId);
-        fallingsand_update(material_data,step);
+        fallingsand_update(step);
 
         step++;
 
@@ -399,8 +392,6 @@ int main(){
     // Terminate GLFW
     glfwTerminate();
 
-    delete[] colours;
-    delete[] material_data;
 
     clear_textures();
 

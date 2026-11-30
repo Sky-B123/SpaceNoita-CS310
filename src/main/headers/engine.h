@@ -8,13 +8,13 @@ const int PIXELS_PER_METRE = 100;
 const float SQRT_PIXELS_PER_METRE = std::sqrt(PIXELS_PER_METRE);
 
 // Strength of gravity in m/s. Also applies to pixels
-const float GRAVITY_MAGNITUDE = 1;
+const float GRAVITY_MAGNITUDE = 0;
 // Loss in velocity after a pixel fails to move, so static areas tend to 0 motion
 const float FRICTION = 0.96;
 
 struct RigidbodyObject;
 
-int next_direction(Material* material_data, DataPoint* data,int step);
+int next_direction(DataPoint* data,int step);
 
 void toggle_debug_display();
 /**
@@ -22,7 +22,7 @@ void toggle_debug_display();
  *  @param body the id of the body containing the pixels
  *  @param force gravity, acceleration & angular velocity to be applied to the pixel
  */
-void update_forces(Material* material_date, DataPoint* data, b2BodyId body, b2Vec2 force);
+void update_forces(DataPoint* data, b2BodyId body, b2Vec2 force);
 
 // Takes two positions and swaps their data in the databuffer
 void swap_cells(
@@ -57,13 +57,11 @@ void spawn_material(
  *  
  */
 void simple_margolus_update(
-        Material* material_data, 
         RigidbodyObject* ro,
         long step
 );
 
 void update(
-    Material* material_data, 
     RigidbodyObject* ro,
     int direction, 
     int nx, int ny, 
@@ -130,7 +128,7 @@ struct RigidbodyObject {
     }
 
     void rigidbody_update(std::vector<BodyInstance> &raw_objects);
-    void fallingsand_update(Material material_data[], int step);
+    void fallingsand_update(int step);
 
     ~RigidbodyObject() {
         // glDeleteTextures(1, &textureID);
@@ -159,7 +157,7 @@ void box2d_update(b2WorldId worldId);
 /**
  *  Update the falling sand within each object
  */
-void fallingsand_update(Material* material_data, long step);
+void fallingsand_update(long step);
 /**
  *  Bind the vertex data to be drawn
  */

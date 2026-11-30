@@ -65,11 +65,9 @@ void spawn_material(
         char material_id, 
         float x_vel, float y_vel
         ){
-    if (ro->data_buffer[y * ro->width + x].material == 'V') {
+    if (get_material_data(ro->data_buffer[y * ro->width + x].material).density < get_material_data(material_id).density) {
         ro->data_buffer[y * ro->width + x].material = material_id;
         ro->data_buffer[y * ro->width + x].vel = {x_vel,y_vel};
-        ro->data_buffer[y * ro->width + x].frame_x_vel = 0;
-        ro->data_buffer[y * ro->width + x].frame_y_vel = 0;
         ro->data_buffer[y * ro->width + x].chunk_id = 0;
         ro->data_buffer[y * ro->width + x].body_id = 0;
         ro->dirty[y * ro->width + x] = 0; 
@@ -134,15 +132,15 @@ int largest_of_four(float A, float B, float C, float D) {
  *  x_vel of 1 means move facing west by 1 update
  *  @param data the particle that is being updated.
  */
-void update_forces(Material* material_data, DataPoint* data, b2BodyId body, b2Vec2 force) {
+void update_forces(DataPoint* data, b2BodyId body, b2Vec2 force) {
 
-    switch (material_data[data->material].state) {
-        case GAS: if (data->material == ' ') return;
+    if (data->material == 'V') return;
+    switch (get_material_data(data->material).state) {
         case SOLID: return;
+        case GAS: 
+        case LIQUID:
+            break;
     }
-
-    data->frame_x_vel = 0;
-    data->frame_y_vel = 0;
 
     // apply gravity
     data->vel += force;
@@ -152,9 +150,6 @@ void update_forces(Material* material_data, DataPoint* data, b2BodyId body, b2Ve
         data->vel.x = data->vel.x * MAX_UPDATES / std::sqrt(magnitude);
         data->vel.y = data->vel.y * MAX_UPDATES / std::sqrt(magnitude);
     }
-    // apply friction
-    // data->vel.x *= FRICTION;
-    // data->vel.y *= FRICTION;
 }
 
 unsigned int randint(int step, int x, int y) {
@@ -181,18 +176,15 @@ b2Vec2 directions[] = {
 
 /**
  *  Choose the next direction for the next update, based on the dominant particle's velocity (one with highest velocity^2 * mass^2)
- *  This should happen as many times per frame as necessary until everything has a |frame_x_vel| >= |x_vel| vica versa
  *  @param data the dominat particle that is being updated.
  */
-int next_direction(Material* material_data, DataPoint* data,int step) {
+int next_direction(DataPoint* data,int step) {
 
     float magnitude = b2Length(data->vel);
 
     if (rand_range(0, MAX_UPDATES) > magnitude) { return -1; }
 
     float inv_magnitude = 1/magnitude;
-    // float x_vel = data->vel.x - data->frame_x_vel;
-    // float y_vel = data->vel.y - data->frame_y_vel;
 
     // Randomly choose between 8 directions (4 cardinals and 50/50 of each)
 
@@ -210,8 +202,8 @@ int next_direction(Material* material_data, DataPoint* data,int step) {
     // Dot products that are seen as valid directions to move in.
     // Threshold of 0 = any positive corrolation, e.g. a liquid
     // Threshold of INVROOT2 < t < 1 = positive corrolation must be in this direction or an adjacent diagonal direction e.g. a powder.
-    switch(material_data[data->material].state) {
-        case POWDER: threshold = 0.8f; break;
+    switch(get_material_data(data->material).state) {
+        case POWDER: threshold = INVROOT2 + 0.01; break;
         case LIQUID: threshold = 0.0f; break;
         default: threshold = 0.0f;
     }
@@ -226,8 +218,10 @@ int next_direction(Material* material_data, DataPoint* data,int step) {
 
     // Calculate which direction this point corresponds to.
     for (int i = 0; i < 8; i++) {
+        // Subtract each strength until we are > our random number
         if (strengths[i] > threshold) { selection -= strengths[i]; }
         if (selection <= 0) { 
+            // Choose a direction. For diagonals this is a 50/50 between the two adjacent directions
             if (i % 2 == 1) {
                 bool choice = 0.5 < rand_range(0,1);
                 i /= 2;
@@ -239,41 +233,7 @@ int next_direction(Material* material_data, DataPoint* data,int step) {
         }
     }
 
-
-    // // float rotation_angle = atan2(x_vel, y_vel);
-    // // Select which direction has the most magnitude
-    // int rotation_direction = largest_of_four(y_vel, -x_vel, -y_vel, x_vel) % 4;
-    // // int n_rotation_direction = (rotation_direction + 1) % 4;
-    //
-    // int direction = rotation_direction;
-    //
-    // switch (direction) {
-    //     case 0:
-    //         data->frame_y_vel++;
-    //         if (data->frame_y_vel > data->vel.y) {
-    //             data->frame_y_vel = data->vel.y;
-    //         }
-    //         break;
-    //     case 1:
-    //         data->frame_x_vel--;
-    //         if (data->frame_x_vel < data->vel.x) {
-    //             data->frame_x_vel = data->vel.x;
-    //         }
-    //         break;
-    //     case 2:
-    //         data->frame_y_vel--;
-    //         if (data->frame_y_vel < data->vel.y) {
-    //             data->frame_y_vel = data->vel.y;
-    //         }
-    //         break;
-    //     case 3:
-    //         data->frame_x_vel++;
-    //         if (data->frame_x_vel > data->vel.x) {
-    //             data->frame_x_vel = data->vel.x;
-    //         }
-    //         break;
-    // }
-
+    // If no direction is choses don't move
     return -1;
 }
 
@@ -293,7 +253,6 @@ int orderings[] = {
 };
 
 void update(
-        Material* material_data, 
         RigidbodyObject* ro,
         int direction, 
         int nx, int ny, 
@@ -333,15 +292,15 @@ void update(
     bool is_x = direction == 1 || direction == 3;
 
     // Get the corresponding densities and states
-    int tl_density = material_data[tl.material].density;
-    int tr_density = material_data[tr.material].density;
-    int bl_density = material_data[bl.material].density;
-    int br_density = material_data[br.material].density;
+    int tl_density = get_material_data(tl.material).density;
+    int tr_density = get_material_data(tr.material).density;
+    int bl_density = get_material_data(bl.material).density;
+    int br_density = get_material_data(br.material).density;
 
-    int tl_state = material_data[tl.material].state;
-    int tr_state = material_data[tr.material].state;
-    int bl_state = material_data[bl.material].state;
-    int br_state = material_data[br.material].state;
+    int tl_state = get_material_data(tl.material).state;
+    int tr_state = get_material_data(tr.material).state;
+    int bl_state = get_material_data(bl.material).state;
+    int br_state = get_material_data(br.material).state;
 
     bool swapped = false;
 
@@ -352,14 +311,16 @@ void update(
     // the chance of updating to the density difference passed through this function
     // This is y=c/x + c
     float coefficient = 1000;
-    float minimum = 0.3;
-
-    // Vertical rules, [' ] -> [. ] & [ '] -> [ .] (and [''] -> [..])
+    float minimum = 0;
+    
+    float r_val = rand_range(minimum,1);
+    
+        // Vertical rules, [' ] -> [. ] & [ '] -> [ .] (and [''] -> [..])
     if (tl_density > bl_density) {
         if ((tl_state == POWDER || tl_state == LIQUID || tl_state == GAS) && bl_state != SOLID) {
             float density_dif = tl_density - bl_density;
 
-            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+            if (r_val > coefficient / (density_dif + coefficient)) {
                 swap_cells(ro,index1,index3);
                 swapped = true;
             }
@@ -368,7 +329,7 @@ void update(
     if (tr_density > br_density) {
         if ((tr_state == POWDER || tr_state == LIQUID || tr_state == GAS) && br_state != SOLID) {
             float density_dif = tr_density - br_density;
-            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+            if (r_val > coefficient / (density_dif + coefficient)) {
                 swap_cells(ro,index2,index4);
                 swapped = true;
             }
@@ -379,7 +340,7 @@ void update(
     if (!swapped && tl_density > br_density) {
         if ((tl_state == POWDER || tl_state == LIQUID || tl_state == GAS) && br_state != SOLID) {
             float density_dif = tl_density - br_density;
-            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+            if (r_val > coefficient / (density_dif + coefficient)) {
                 swap_cells(ro,index1,index4);
                 swapped = true;
             }
@@ -388,7 +349,7 @@ void update(
     if (!swapped && tr_density > bl_density) {
         if ((tr_state == POWDER || tr_state == LIQUID || tr_state == GAS) && bl_state != SOLID) {
             float density_dif = tr_density - bl_density;
-            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+            if (r_val > coefficient / (density_dif + coefficient)) {
                 swap_cells(ro,index2,index3);
                 swapped = true;
             }
@@ -398,7 +359,7 @@ void update(
     if (!swapped && tl_density > tr_density) {
         if ((tl_state == LIQUID || tl_state == GAS) && tr_state != SOLID) {
             float density_dif = tl_density - tr_density;
-            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+            if (r_val > coefficient / (density_dif + coefficient)) {
                 swap_cells(ro,index1,index2);
                 swapped = true;
             }
@@ -407,7 +368,7 @@ void update(
     if (!swapped && bl_density > br_density) {
         if ((bl_state == LIQUID || bl_state == GAS) && br_state != SOLID) {
             float density_dif = bl_density - br_density;
-            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+            if (r_val > coefficient / (density_dif + coefficient)) {
                 swap_cells(ro,index3,index4);
                 swapped = true;
             }
@@ -416,7 +377,7 @@ void update(
     if (!swapped && tr_density > tl_density) {
         if ((tr_state == LIQUID || tr_state == GAS) && tl_state != SOLID) {
             float density_dif = tr_density - tl_density;
-            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+            if (r_val > coefficient / (density_dif + coefficient)) {
                 swap_cells(ro,index2,index1);
                 swapped = true;
             }
@@ -425,7 +386,7 @@ void update(
     if (!swapped && br_density > bl_density) {
         if ((br_state == LIQUID || br_state == GAS) && bl_state != SOLID) {
             float density_dif = br_density - bl_density;
-            if (rand_range(minimum,1) > coefficient / (density_dif + coefficient)) {
+            if (r_val > coefficient / (density_dif + coefficient)) {
                 swap_cells(ro,index4,index3);
                 swapped = true;
             }
@@ -461,25 +422,20 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
     raw_objects[bi_id].x_pos = position.x;
     raw_objects[bi_id].y_pos = -position.y;
 
-
     acceleration = velocity - last_linear_velocity;
 
     last_linear_velocity = velocity;
 }
 
-void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
-    if (step < 500) {
+void RigidbodyObject::fallingsand_update(int step) {
         char mat;
         for (int i = width / 2 - 5; i < width/2 + 5; i++) {
             if (i < width/2) mat = 'W';
-            else mat = 'S';
-            spawn_material(this, i, 1, mat);
-            spawn_material(this, i, height-2, ' ');
+            else mat = 'I';
+            spawn_material(this, i, 1, mat,0,3);
         }
-    }
 
     simple_margolus_update(
-            material_data,
             this,
             step
             );
@@ -512,7 +468,6 @@ void RigidbodyObject::fallingsand_update(Material material_data[], int step) {
  *  @param 
  */
 void simple_margolus_update(
-        Material* material_data, 
         RigidbodyObject* ro,
         long step
         ) {
@@ -551,7 +506,6 @@ void simple_margolus_update(
             b2Vec2 n_force = force + (from_centre * (angular_vel / PIXELS_PER_METRE / SQRT_PIXELS_PER_METRE));
             // Update the forces stored inside each pixel
             update_forces(
-                    material_data,
                     &ro->data_buffer[y * ro->width + x],
                     ro->b2d_id,
                     n_force
@@ -610,62 +564,44 @@ void simple_margolus_update(
                 DataPoint br = ro->data_buffer[index4];
 
                 // Apply changed forces
-                int tl_density = material_data[tl.material].density;
-                int tr_density = material_data[tr.material].density;
-                int bl_density = material_data[bl.material].density;
-                int br_density = material_data[br.material].density;
+                int tl_density = get_material_data(tl.material).density;
+                int tr_density = get_material_data(tr.material).density;
+                int bl_density = get_material_data(bl.material).density;
+                int br_density = get_material_data(br.material).density;
 
                 // Calculate the momentum for each cell (sqaured length of velocity * density)
                 // The highest momentum determines which direction this cell should update in.
                 // Should account for the frame distance travelled
-                float momentum_tl =  (tl.vel.x - tl.frame_x_vel) * (tl.vel.x - tl.frame_x_vel)
-                    +   (tl.vel.y - tl.frame_y_vel) * (tl.vel.y-tl.frame_y_vel);
-                float momentum_tr =   (tr.vel.x - tr.frame_x_vel) * (tr.vel.x - tr.frame_x_vel)
-                    +   (tr.vel.y - tr.frame_y_vel) * (tr.vel.y-tr.frame_y_vel);
-                float momentum_bl =   (bl.vel.x - bl.frame_x_vel) * (bl.vel.x - bl.frame_x_vel)
-                    +   (bl.vel.y - bl.frame_y_vel) * (bl.vel.y-bl.frame_y_vel);
-                float momentum_br =   (br.vel.x - br.frame_x_vel) * (br.vel.x - br.frame_x_vel)
-                    +  (br.vel.y - br.frame_y_vel) * (br.vel.y-br.frame_y_vel);
+                float momentum_tl =  b2LengthSquared(tl.vel);
+                float momentum_tr =  b2LengthSquared(tr.vel);
+                float momentum_bl =  b2LengthSquared(bl.vel);
+                float momentum_br =  b2LengthSquared(br.vel);
                 // Move cells many times per update, moving as the dominant is moving for this update. Don't know initially how many times a given grid will need to update
 
                 // Get the highest momentum and get the right direction from this.
                 int dominant = largest_of_four(momentum_tl, momentum_tr, momentum_bl, momentum_br);
-                // float grid_momentum = -1;
-                // switch (dominant) {
-                //     case 0: grid_momentum = momentum_tl; break;
-                //     case 1: grid_momentum = momentum_tr; break;
-                //     case 2: grid_momentum = momentum_bl; break;
-                //     case 3: grid_momentum = momentum_br; break;
-                // }
-                // if (grid_momentum < 1) continue; 
-
-                // std::cout << "Frame 1: |" << tl.vel.x << ":" << tl.frame_x_vel << "," << tl.vel.y << ":" << tl.frame_y_vel << " , " << tr.vel.x <<":" << tr.frame_x_vel << "," << tr.vel.y << ":" << tr.frame_y_vel << "|" << std::endl
-                //           << "Frame 1: |" << bl.vel.x << ":" << bl.frame_x_vel << "," << bl.vel.y << ":" << bl.frame_y_vel << " , " << br.vel.x <<":" << br.frame_x_vel << "," << tr.vel.y << ":" << tr.frame_y_vel << "|" << std::endl;
 
                 resolved_velocity = false;
 
                 // Pick a direction based on which if the 4 cells has the most "momentum" (velocity * mass)
                 switch (dominant) {
                     case 0: // TL
-                        direction = next_direction(material_data,&tl,step);
+                        direction = next_direction(&tl,step);
                         break;
                     case 1: // TR
-                        direction = next_direction(material_data,&tr,step);
+                        direction = next_direction(&tr,step);
                         break;
                     case 2: // BL
-                        direction = next_direction(material_data,&bl,step);
+                        direction = next_direction(&bl,step);
                         break;
                     case 3: // BR
-                        direction = next_direction(material_data,&br,step);
+                        direction = next_direction(&br,step);
                         break;
                         // If we have 0 velocity, we don't need to update
                     default:
                         continue;
                 }
 
-
-                // std::cout << "Frame 2: |" << tl.vel.x << ":" << tl.frame_x_vel << "," << tl.vel.y << ":" << tl.frame_y_vel << " , " << tr.vel.x <<":" << tr.frame_x_vel << "," << tr.vel.y << ":" << tr.frame_y_vel << "|" << std::endl
-                //           << "Frame 2: |" << bl.vel.x << ":" << bl.frame_x_vel << "," << bl.vel.y << ":" << bl.frame_y_vel << " , " << br.vel.x <<":" << br.frame_x_vel << "," << tr.vel.y << ":" << tr.frame_y_vel << "|" << std::endl;
 
                 // tl, tr, bl or br have been updated by calling next_direction (potentially all 4) so this needs to be written BACK to 
                 // the data_buffer
@@ -676,7 +612,6 @@ void simple_margolus_update(
 
                 // Update the data_buffer by 1 frame and update the tl tr bl br pointers
                 update(
-                        material_data, 
                         ro, 
                         direction,
                         nx,
@@ -708,7 +643,7 @@ void add_body(BodyInstance bi, size_t textureLayer, b2BodyId b2d_id,size_t width
                 ));
     for (int i = 0; i < width; i++) {
         for (int j = height / 2; j < height; j++) {
-            // spawn_material(&objects.back(), i, j, 'O');
+            // spawn_material(&objects.back(), i, j, ' ');
         }
     }
 }
@@ -819,9 +754,9 @@ void box2d_update(b2WorldId worldId) {
     }
 }
 
-void fallingsand_update(Material* material_data, long step) {
+void fallingsand_update(long step) {
     for (RigidbodyObject &obj : objects) {
-        obj.fallingsand_update(material_data,step);
+        obj.fallingsand_update(step);
     }
 }
 void box2d_bind() {

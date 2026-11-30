@@ -8,8 +8,8 @@
     "V":{
         "name":"Vacuum",
         "colour":"#000000",
-        "density":-90000,
-        "state":"liquid"
+        "density":-900000,
+        "state":"gas"
     },
     "C":{
         "name":"Coal",
@@ -39,7 +39,7 @@
         "name":"Air",
         "colour":"#009977",
         "density":2,
-        "state":"liquid"
+        "state":"gas"
     },
     "s":{
         "name":"Steam",

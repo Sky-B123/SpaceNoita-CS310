@@ -18,11 +18,16 @@ struct Material {
 struct DataPoint {
     char material='S';      // The material type stored
     b2Vec2 vel;
-    float frame_x_vel;  // How much the particle has moved this frame
-    float frame_y_vel;
     int chunk_id;       // Assuming these will be useful in future
     int body_id;
 };
 
-int load_materials(float* colours,Material* material_data);
+Material* get_material_data();
+
+float* get_material_colour(char material_id);
+float* get_material_colours();
+
+Material get_material_data(char material_id);
+
+int load_materials();
 #endif
