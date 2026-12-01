@@ -36,19 +36,19 @@ void swap_cells(
 );
 
 // Sets the material at a given position, replacing air
-bool spawn_material(
+char spawn_material(
         RigidbodyObject* ro,
         size_t x, size_t y, 
         char material_id, 
         float x_vel, float y_vel
 );
-bool spawn_material(
+char spawn_material(
         RigidbodyObject* ro,
         size_t x, 
         size_t y, 
         char material_id
 );
-bool spawn_material(
+char spawn_material(
         RigidbodyObject* ro,
         size_t index,
         char material_id,

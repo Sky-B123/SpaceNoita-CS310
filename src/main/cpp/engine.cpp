@@ -60,24 +60,25 @@ void swap_cells(
 }
 
 // Sets the material at a given index, replacing air
-bool spawn_material(
+char spawn_material(
         RigidbodyObject* ro,
         size_t index,
         char material_id,
         b2Vec2 vel
 ) {
     ro->data_buffer[index].vel = vel;
+    char c_mat = ro->data_buffer[index].material;
     if (get_material_data(ro->data_buffer[index].material).density < get_material_data(material_id).density) {
         ro->data_buffer[index].material = material_id;
         ro->data_buffer[index].chunk_id = 0;
         ro->data_buffer[index].body_id = 0;
         ro->dirty[index] = 0; 
-        return true;
+        return c_mat;
     }
-    return false;
+    return 0;
 }
 // Sets the material at a given position, replacing air
-bool spawn_material(
+char spawn_material(
         RigidbodyObject* ro,
         size_t x, size_t y, 
         char material_id, 
@@ -85,7 +86,7 @@ bool spawn_material(
         ){
     return spawn_material(ro, y * ro->width + x,material_id,{x_vel,y_vel});
 }
-bool spawn_material(
+char spawn_material(
         RigidbodyObject* ro,
         size_t x, size_t y, 
         char material_id
@@ -417,39 +418,40 @@ void update(
         }
         else {
             RigidbodyObject* oro = ro->connections[0];
-            bool a,b,c,d;
+            char a,b,c,d = 0;
             {
                 size_t indicies[4];
                 if (ny >= ro->height-1) { 
-                   indicies[0] = (ny+1)%oro->height * (oro->width) + nx;                    // [' ]
-                   indicies[1] =(ny+1)%oro->height * (oro->width) + (nx+1) % oro->width;                     // [ ']
-                   indicies[2] = (((ny+2)%oro->height) * (oro->width)) + nx;                   // [. ]
-                   indicies[3] = (((ny+2)%oro->height) * (oro->width)) + (nx+1) % oro->width;   // [ .]
+                   indicies[0] = (ny+1)%oro->height * (oro->width) + nx;                     // [' ]
+                   indicies[1] =(ny+1)%oro->height * (oro->width) + (nx+1) % oro->width;     // [ ']
+                   indicies[2] = (((ny+2)%oro->height) * (oro->width)) + nx;                 // [. ]
+                   indicies[3] = (((ny+2)%oro->height) * (oro->width)) + (nx+1) % oro->width;// [ .]
                 }   else {
-                   indicies[0] = (ny)%oro->height * (oro->width) + (nx+1) % oro->width;                    // [' ]
-                   indicies[1] =(ny)%oro->height * (oro->width) + (nx+2) % oro->width;                     // [ ']
-                   indicies[2] = (((ny+1)%oro->height) * (oro->width)) + (nx+1) % oro->width;                   // [. ]
-                   indicies[3] = (((ny+1)%oro->height) * (oro->width)) + (nx+2) % oro->width;   // [ .]
+                   indicies[0] = (ny)%oro->height * (oro->width) + (nx+1) % oro->width;      // [' ]
+                   indicies[1] =(ny)%oro->height * (oro->width) + (nx+2) % oro->width;       // [ ']
+                   indicies[2] = (((ny+1)%oro->height) * (oro->width)) + (nx+1) % oro->width;// [. ]
+                   indicies[3] = (((ny+1)%oro->height) * (oro->width)) + (nx+2) % oro->width;// [ .]
                 }
 
-
                 // Which direction is "up"? 0 -> North, 1 -> East etc.
-                // We assume direction is 0, then calculate what it should be for this cell
 
                 int index1 = indicies[orderings[4 * direction + 0]];
                 int index2 = indicies[orderings[4 * direction + 1]];
                 int index3 = indicies[orderings[4 * direction + 2]];
                 int index4 = indicies[orderings[4 * direction + 3]];
+                // Move materials from this body to the neighbouring one.
                 a=spawn_material(oro,index1, tl.material, tl.vel);
                 b=spawn_material(oro,index2, tr.material, tr.vel);
                 c=spawn_material(oro,index3, bl.material, bl.vel);
                 d=spawn_material(oro,index4, br.material, br.vel);
             }
 
-            if (a) ro->data_buffer[index1] = {'V'};
-            if (b) ro->data_buffer[index2] = {'V'};
-            if (c) ro->data_buffer[index3] = {'V'};
-            if (d) ro->data_buffer[index4] = {'V'};
+            // Set the moved cells in the origional body to their swapped counterpart
+            // TODO stop particles occasionally looping back
+            if (a) ro->data_buffer[index1] = {a};
+            if (b) ro->data_buffer[index2] = {b};
+            if (c) ro->data_buffer[index3] = {c};
+            if (d) ro->data_buffer[index4] = {d};
         }
         return;
     }
