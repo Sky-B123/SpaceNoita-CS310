@@ -712,11 +712,9 @@ b2WorldId box2d_init() {
     b2WorldId worldId = b2CreateWorld(&worldDef);
 
     // Size in metres
-    // add_body(worldId, true, -3.00f, 0.0f, 0.5f, 0.5f);
-    // add_body(worldId, true, 0.0f, 0.0f, 0.75f, 0.75f);
-    add_body(worldId, true, 0.00f, 0.0f, 2.00f, 1.00f);
-    // add_body(worldId, false, -4.5f, 0.0f, 0.1f, 10.0f);
-    // add_body(worldId, false, 4.5f,  0.0f, 0.1f, 10.0f);
+    add_body(worldId, true, -3.00f, 0.0f, 1.00f, 2.00f);
+    add_body(worldId, true, 0.00f, 0.0f, 1.00f, 2.00f);
+    add_body(worldId, true, 3.00f, 0.0f, 1.00f, 2.00f);
     add_body(worldId, false, 0.0f, -2.50f, 1000.0f, 0.1f);
 
     return worldId;
@@ -732,9 +730,9 @@ void box2d_update(b2WorldId worldId,GLint camera_loc) {
     bool* key_state = get_key_state();
     for (RigidbodyObject &obj : objects) {
         if (key_state[GLFW_KEY_LEFT])  {
-            b2Body_ApplyAngularImpulse(obj.b2d_id, 5,true);
+            b2Body_ApplyAngularImpulse(obj.b2d_id, 1,true);
         }   else if (key_state[GLFW_KEY_RIGHT])  {
-            b2Body_ApplyAngularImpulse(obj.b2d_id, -5,true);
+            b2Body_ApplyAngularImpulse(obj.b2d_id, -1,true);
         }   else {
             // b2Body_SetAngularVelocity(obj.b2d_id, 0);
         }

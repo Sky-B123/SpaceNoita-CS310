@@ -299,6 +299,66 @@ int main(){
 
     glBindVertexArray(0);  // Unbind
 
+    GLuint scene_fbo, scene_tex;
+    glGenFramebuffers(1, &scene_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+
+    glGenTextures(1, &scene_tex);
+    glBindTexture(GL_TEXTURE_2D, scene_tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, WORLD_WIDTH, WORLD_HEIGHT, 0,
+            GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+            GL_TEXTURE_2D, scene_tex, 0);
+
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        std::cerr << "Scene FBO incomplete\n";
+        return -1;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+
+    GLuint post_program = load_shader("post.vert", "post.frag");
+    glUseProgram(post_program);
+    GLint post_tex_loc  = glGetUniformLocation(post_program, "uSceneTex");
+    GLint post_zoom_loc  = glGetUniformLocation(post_program, "uZoom");
+    GLint post_fbo_loc  = glGetUniformLocation(post_program, "uFboSize");
+    if (post_tex_loc == -1) std::cerr << "Warning: uSceneTex missing\n";
+    if (post_fbo_loc == -1) std::cerr << "Warning: uFboSize missing\n";
+    if (post_zoom_loc == -1) std::cerr << "Warning: uZoom missing\n";
+    glUniform1i(post_tex_loc, 0);                       // sampler -> unit 0
+    glUniform2f(post_fbo_loc, WORLD_WIDTH, WORLD_HEIGHT);
+    glUniform1f(post_zoom_loc, zoom);
+
+    float fs_quad[] = {
+        // pos        // uv
+        -1.0f, -1.0f, 0.0f, 0.0f,
+        1.0f, -1.0f, 1.0f, 0.0f,
+        1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f, -1.0f, 0.0f, 0.0f,
+        1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f, 1.0f,
+    };
+    GLuint fs_vao, fs_vbo;
+    glGenVertexArrays(1, &fs_vao);
+    glGenBuffers(1, &fs_vbo);
+    glBindVertexArray(fs_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, fs_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(fs_quad), fs_quad, GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4*sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4*sizeof(float), (void*)(2*sizeof(float)));
+    glEnableVertexAttribArray(1);
+    glBindVertexArray(0);
+
+    glUseProgram(instance_shader_program);
+    GLint fbo_size_loc = glGetUniformLocation(instance_shader_program, "uFboSize");
+    if (fbo_size_loc == -1) std::cerr << "Warning: uFboSize missing in instance.vert\n";
+    else glUniform2f(fbo_size_loc, WORLD_WIDTH, WORLD_HEIGHT);
+
     glfwSetKeyCallback(window, key_callback);
     // =============== Engine setup ============================
 
@@ -317,40 +377,53 @@ int main(){
     std::chrono::steady_clock::time_point frame_start = std::chrono::steady_clock::now();
 
     auto worldId = box2d_init();
-        
+
 
     // Lets textures be non-multiples of 4 in width and height
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
     while (!glfwWindowShouldClose(window)) {
-
-
         frame_start = std::chrono::steady_clock::now();
 
-        // Clear screen
+        glUseProgram(instance_shader_program);
+        // ----- Pass 1: render scene into the FBO -----
+        glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+        glViewport(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+        glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
 
-        box2d_update(worldId,camera_loc);
+        box2d_update(worldId, camera_loc);  
         fallingsand_update(step);
-
         step++;
 
         glBindBuffer(GL_ARRAY_BUFFER, instance_vbo);
-
         box2d_bind();
 
-        glUseProgram(instance_shader_program);
         if (l_zoom != zoom) {
-            glUniform1f(zoom_loc,zoom);
+            glUniform1f(zoom_loc, zoom);
+            glUniform1f(post_zoom_loc, zoom);
         }
         glBindVertexArray(vao);
         box2d_draw();
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
-
         l_zoom = zoom;
 
-        // Update the screen and check for user input
+        // ----- Pass 2: post-process scene_tex to the default framebuffer -----
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        int fbw, fbh;
+        glfwGetFramebufferSize(window, &fbw, &fbh);
+        glViewport(0, 0, fbw, fbh);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        glUseProgram(post_program);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, scene_tex);
+        glBindVertexArray(fs_vao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glBindVertexArray(0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+
         glfwSwapBuffers(window);
         glfwPollEvents();
         input(window);
@@ -377,6 +450,11 @@ int main(){
     glDeleteVertexArrays(1, &vao);
     glDeleteProgram(instance_shader_program);
 
+    glDeleteFramebuffers(1, &scene_fbo);
+    glDeleteTextures(1, &scene_tex);
+    glDeleteBuffers(1, &fs_vbo);
+    glDeleteVertexArrays(1, &fs_vao);
+    glDeleteProgram(post_program);
     // Destroy window
     if (window) {
         glfwDestroyWindow(window);

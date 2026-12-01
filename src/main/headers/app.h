@@ -48,11 +48,11 @@ const int STALE_TIME = 7;
 /**
  * The width in pixels of the game world
  */
-const int WORLD_WIDTH = 512;
+const float WORLD_WIDTH = 512;
 /**
  * The height in pixels of the game world
  */
-const int WORLD_HEIGHT = WORLD_WIDTH * 0.5625;
+const float WORLD_HEIGHT = WORLD_WIDTH * 0.5625;
 /**
  *  The maximum number of updates in a single tick
  */

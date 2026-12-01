@@ -12,7 +12,7 @@ uniform vec2 uWorldSize;
 uniform float uPixelsPerMetre;
 uniform float uZoom;
 uniform vec2 uCamera;
-// uniform vec2 uMaxTexSize;  
+uniform vec2 uFboSize;
 
 out vec2 TexCoord;
 flat out int vTexLayer;
@@ -31,10 +31,13 @@ void main() {
     
     ndc.y = -ndc.y;
 
-    gl_Position = vec4(ndc, 0.0, 1.0);
-    TexCoord = vec2(
+    vec2 pixel = (ndc * 0.5 + 0.5) * uFboSize;
+    // pixel = floor(pixel + 0.5);
+    // ndc = (pixel / uFboSize) * 2.0 - 1.0;
+
+    TexCoord = clamp(vec2(
             aTexCoord.x * instance_uv.x,
             aTexCoord.y * instance_uv.y
-    );
+    ),vec2(0,0),vec2(1,1));
     vTexLayer = int(aTexLayer);
-}
+    gl_Position = vec4(ndc, 0.0, 1.0);}

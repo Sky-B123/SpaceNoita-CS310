@@ -8,10 +8,12 @@ uniform sampler2DArray tex;
 
 void main() {
     int colour_index = int(
-        floor(texture(tex,vec3(
+        clamp(floor(texture(tex,vec3(
                     TexCoord,
                     vTexLayer
-                    )).r * 256.0));
+                    )).r * 256.0),
+            0,255
+        ));
 
     FragColour = vec4(
             colours[3 * colour_index + 0],
