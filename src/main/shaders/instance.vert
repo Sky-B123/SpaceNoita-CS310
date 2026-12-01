@@ -11,6 +11,7 @@ layout(location = 6) in vec2 instance_uv;
 uniform vec2 uWorldSize;
 uniform float uPixelsPerMetre;
 uniform float uZoom;
+uniform vec2 uCamera;
 // uniform vec2 uMaxTexSize;  
 
 out vec2 TexCoord;
@@ -23,10 +24,11 @@ void main() {
     float c = cos(-instance_angle), s = sin(-instance_angle);
     vec2 rotated = vec2(scaled.x * c - scaled.y * s,
                         scaled.x * s + scaled.y * c);
-    vec2 world = instance_pos + rotated;
+    vec2 world = -uCamera + instance_pos + rotated;
 
     // Scale the world to the screen dimensions, sized so each pixel is [zoom] pixels big
-    vec2 ndc = (world / uWorldSize / 4) * uZoom * uPixelsPerMetre;
+    vec2 ndc = world / uWorldSize / 4 * uZoom  * uPixelsPerMetre;
+    
     ndc.y = -ndc.y;
 
     gl_Position = vec4(ndc, 0.0, 1.0);
@@ -34,4 +36,5 @@ void main() {
             aTexCoord.x * instance_uv.x,
             aTexCoord.y * instance_uv.y
     );
-    vTexLayer = int(aTexLayer);}
+    vTexLayer = int(aTexLayer);
+}

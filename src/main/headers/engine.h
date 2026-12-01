@@ -151,7 +151,7 @@ b2WorldId box2d_init();
 /**
  *  Update the world and the instance data
  */
-void box2d_update(b2WorldId worldId);
+void box2d_update(b2WorldId worldId,GLint camera_loc);
 
 /**
  *  Update the falling sand within each object

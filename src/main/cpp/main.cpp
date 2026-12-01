@@ -193,15 +193,6 @@ int main(){
 
     load_materials();
 
-    // Create a VBO to hold our pixel data 
-    glGenBuffers(1, &pixel_vbo);
-    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, pixel_vbo);
-    glBufferData(GL_PIXEL_UNPACK_BUFFER, WORLD_WIDTH * WORLD_HEIGHT * sizeof(char), 
-            NULL, GL_DYNAMIC_DRAW);
-    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-
-    // Create a texture to display
-
     GLuint instance_shader_program = load_shader("instance.vert", "instance.frag");
 
     glUseProgram(instance_shader_program);
@@ -232,6 +223,10 @@ int main(){
     }   else {
         glUniform1f(zoom_loc, zoom);
     }
+    GLint camera_loc = glGetUniformLocation(instance_shader_program, "uCamera");
+    if (camera_loc == -1) {
+        fprintf(stderr, "Warning: 'uCamera' uniform not found in shader\n");
+    }   
     float unit_quad[] = {
         // positions   // texture coords
         -0.5f,  0.5f,  0.0f, 1.0f,  // top-left
@@ -335,7 +330,7 @@ int main(){
         // Clear screen
         glClear(GL_COLOR_BUFFER_BIT);
 
-        box2d_update(worldId);
+        box2d_update(worldId,camera_loc);
         fallingsand_update(step);
 
         step++;
@@ -359,7 +354,6 @@ int main(){
         glfwSwapBuffers(window);
         glfwPollEvents();
         input(window);
-
 
         auto frame_end = std::chrono::steady_clock::now();
         auto elapsed = frame_end - frame_start;

@@ -13,7 +13,6 @@ void main() {
                     vTexLayer
                     )).r * 256.0));
 
-
     FragColour = vec4(
             colours[3 * colour_index + 0],
             colours[3 * colour_index + 1],

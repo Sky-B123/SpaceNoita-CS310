@@ -461,7 +461,7 @@ void RigidbodyObject::fallingsand_update(int step) {
             GL_UNSIGNED_BYTE, 
             render_buffer.data()
             );
-    glBindTexture(GL_TEXTURE_2D, 0);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
 }
 
 /**
@@ -722,10 +722,13 @@ b2WorldId box2d_init() {
     return worldId;
 }
 
-void box2d_update(b2WorldId worldId) {
+void box2d_update(b2WorldId worldId,GLint camera_loc) {
+    if (objects.size() == 0) return;
     // // Not a good solution
     // float M_PI = 3.141592654;
     b2World_Step(worldId, 1.0f / (float)TARGET_FPS, B2D_SUBSTEP_COUNT);
+    b2Vec2 pos = b2Body_GetPosition(objects[0].b2d_id);
+    glUniform2f(camera_loc, pos.x,-pos.y);
     bool* key_state = get_key_state();
     for (RigidbodyObject &obj : objects) {
         if (key_state[GLFW_KEY_LEFT])  {
@@ -763,6 +766,7 @@ void box2d_bind() {
 }
 void box2d_draw() {
     glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayID);
+
     glDrawArraysInstanced(GL_TRIANGLE_FAN, 0, 4, objects.size());
     glBindTexture(GL_TEXTURE_2D, 0);
 }
