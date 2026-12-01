@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "GLFW/glfw3.h"
 #include "app.h"
 #include "box2d/box2d.h"
 #include "box2d/id.h"
@@ -58,29 +59,38 @@ void swap_cells(
             );
 }
 
-// Sets the material at a given position, replacing air
-void spawn_material(
+// Sets the material at a given index, replacing air
+bool spawn_material(
         RigidbodyObject* ro,
-        int x, int y, 
+        size_t index,
+        char material_id,
+        b2Vec2 vel
+) {
+    ro->data_buffer[index].vel = vel;
+    if (get_material_data(ro->data_buffer[index].material).density < get_material_data(material_id).density) {
+        ro->data_buffer[index].material = material_id;
+        ro->data_buffer[index].chunk_id = 0;
+        ro->data_buffer[index].body_id = 0;
+        ro->dirty[index] = 0; 
+        return true;
+    }
+    return false;
+}
+// Sets the material at a given position, replacing air
+bool spawn_material(
+        RigidbodyObject* ro,
+        size_t x, size_t y, 
         char material_id, 
         float x_vel, float y_vel
         ){
-    ro->data_buffer[y * ro->width + x].vel = {x_vel,y_vel};
-    if (get_material_data(ro->data_buffer[y * ro->width + x].material).density < get_material_data(material_id).density) {
-        ro->data_buffer[y * ro->width + x].material = material_id;
-        // ro->data_buffer[y * ro->width + x].vel = {x_vel,y_vel};
-        ro->data_buffer[y * ro->width + x].chunk_id = 0;
-        ro->data_buffer[y * ro->width + x].body_id = 0;
-        ro->dirty[y * ro->width + x] = 0; 
-    }
+    return spawn_material(ro, y * ro->width + x,material_id,{x_vel,y_vel});
 }
-void spawn_material(
+bool spawn_material(
         RigidbodyObject* ro,
-        int x, 
-        int y, 
+        size_t x, size_t y, 
         char material_id
         ){
-    spawn_material(ro,x, y,material_id, 0,0);
+    return spawn_material(ro,y * ro->width + x,material_id, {0,0});
 }
 
 // Return the index of the largest of four floats, using 3 conditionals
@@ -272,9 +282,6 @@ void update(
         (((ny+1)%ro->height) * (ro->width)) + (nx+1) % ro->width   // [ .]
     };
 
-    if (nx == 0 || nx == ro->width - 1 || ny == 0 || ny == ro->height - 1) { 
-
-    }
 
     // Which direction is "up"? 0 -> North, 1 -> East etc.
     // We assume direction is 0, then calculate what it should be for this cell
@@ -286,6 +293,11 @@ void update(
     // Get the data from the cell, oriented with the top cells pointing towards [direction] 
     // and the bottom cells pointing away.
 
+
+    DataPoint ptl = ro->data_buffer[index1];
+    DataPoint ptr = ro->data_buffer[index2];
+    DataPoint pbl = ro->data_buffer[index3];
+    DataPoint pbr = ro->data_buffer[index4];
 
     DataPoint &tl = ro->data_buffer[index1];
     DataPoint &tr = ro->data_buffer[index2];
@@ -313,10 +325,10 @@ void update(
     // This is y=c/x + c
     float coefficient = 1000;
     float minimum = 0;
-    
+
     float r_val = rand_range(minimum,1);
-    
-        // Vertical rules, [' ] -> [. ] & [ '] -> [ .] (and [''] -> [..])
+
+    // Vertical rules, [' ] -> [. ] & [ '] -> [ .] (and [''] -> [..])
     if (tl_density > bl_density) {
         if ((tl_state == POWDER || tl_state == LIQUID || tl_state == GAS) && bl_state != SOLID) {
             float density_dif = tl_density - bl_density;
@@ -394,6 +406,49 @@ void update(
         }
     }
 
+    // Handle cases for when pixels go off screen
+    if (nx == ro->width - 1)  {
+        return;
+    }
+    if (swapped && ny >= ro->height-1) {
+        if (ro->connections.empty()) {
+            ro->data_buffer[index1] = ptl;
+            ro->data_buffer[index2] = ptr;
+            ro->data_buffer[index3] = pbl;
+            ro->data_buffer[index4] = pbr;
+            return;
+        }
+        else {
+            RigidbodyObject* oro = ro->connections[0];
+            {
+                size_t indicies[] = {
+                    (ny+1)%oro->height * (oro->width) + nx,                                      // [' ]
+                    (ny+1)%oro->height * (oro->width) + (nx+1) % oro->width,                     // [ ']
+                    (((ny+2)%oro->height) * (oro->width)) + nx,                   // [. ]
+                    (((ny+2)%oro->height) * (oro->width)) + (nx+1) % oro->width   // [ .]
+                };
+
+
+                // Which direction is "up"? 0 -> North, 1 -> East etc.
+                // We assume direction is 0, then calculate what it should be for this cell
+
+                int index1 = indicies[orderings[4 * direction + 0]];
+                int index2 = indicies[orderings[4 * direction + 1]];
+                int index3 = indicies[orderings[4 * direction + 2]];
+                int index4 = indicies[orderings[4 * direction + 3]];
+                spawn_material(oro,index1, tl.material, tl.vel);
+                spawn_material(oro,index2, tr.material, tr.vel);
+                spawn_material(oro,index3, bl.material, bl.vel);
+                spawn_material(oro,index4, br.material, br.vel);
+            }
+
+            ro->data_buffer[index1] = {'V'};
+            ro->data_buffer[index2] = {'V'};
+            ro->data_buffer[index3] = {'V'};
+            ro->data_buffer[index4] = {'V'};
+        }
+        return;
+    }
     // See if this works for multiple steps / frame
     if (swapped) {
         ro->dirty[index1] = 0;
@@ -430,13 +485,13 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
 }
 
 void RigidbodyObject::fallingsand_update(int step) {
-        char mat;
-        for (int i = width / 2 - 5; i < width/2 + 5; i++) {
-            if (i < width/2) mat = 'W';
-            else mat = 'O';
-            spawn_material(this, i, height/2, mat,0,3);
-        }
 
+    if (get_key_state()[GLFW_KEY_SLASH])  {
+        for (int i = 0; i < width-1; i++) {
+            data_buffer[i] = {'V'};
+            data_buffer[(height-1)*width + i] = {'V'};
+        }
+    }
     simple_margolus_update(
             this,
             step
@@ -712,10 +767,11 @@ b2WorldId box2d_init() {
     b2WorldId worldId = b2CreateWorld(&worldDef);
 
     // Size in metres
-    add_body(worldId, true, -3.00f, 0.0f, 1.00f, 2.00f);
-    add_body(worldId, true, 0.00f, 0.0f, 1.00f, 2.00f);
-    add_body(worldId, true, 3.00f, 0.0f, 1.00f, 2.00f);
+    add_body(worldId, true, -2.00f, 0.0f, 1.00f, 2.00f);
+    add_body(worldId, true, 2.00f, 0.0f, 1.00f, 1.50f);
     add_body(worldId, false, 0.0f, -2.50f, 1000.0f, 0.1f);
+
+    objects[0].connections.push_back(&objects[1]);
 
     return worldId;
 }
@@ -755,6 +811,16 @@ void box2d_update(b2WorldId worldId,GLint camera_loc) {
 }
 
 void fallingsand_update(long step) {
+    if (step < 400) {
+        spawn_material(&objects[0], 10, 10, 'S',0,3);
+        // RigidbodyObject* spawner = &objects[0];
+        // char mat;
+        // for (int i = spawner->width / 2 - 5; i < spawner->width/2 + 5; i++) {
+        //     if (i < spawner->width/2) mat = 'W';
+        //     else mat = 'O';
+        //     spawn_material(spawner, i, spawner->height/2, mat,0,3);
+        // }
+    }
     for (RigidbodyObject &obj : objects) {
         if (obj.width <= MAX_WIDTH && obj.height <= MAX_HEIGHT)
             obj.fallingsand_update(step);

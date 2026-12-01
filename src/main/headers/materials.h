@@ -10,16 +10,16 @@
 struct Material {
     char name[128];
     char colour[8];
-    int density;
-    int state;
+    int density = 0;
+    int state   = POWDER;
 };
 
 // The data stored in each cell
 struct DataPoint {
-    char material='S';      // The material type stored
-    b2Vec2 vel;
-    int chunk_id;       // Assuming these will be useful in future
-    int body_id;
+    char material = 'V';      // The material type stored
+    b2Vec2 vel = {0,0};
+    int chunk_id = 0;       // Assuming these will be useful in future
+    int body_id = 0;
 };
 
 Material* get_material_data();

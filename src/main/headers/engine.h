@@ -36,17 +36,23 @@ void swap_cells(
 );
 
 // Sets the material at a given position, replacing air
-void spawn_material(
+bool spawn_material(
         RigidbodyObject* ro,
-        int x, int y, 
+        size_t x, size_t y, 
         char material_id, 
         float x_vel, float y_vel
 );
-void spawn_material(
+bool spawn_material(
         RigidbodyObject* ro,
-        int x, 
-        int y, 
+        size_t x, 
+        size_t y, 
         char material_id
+);
+bool spawn_material(
+        RigidbodyObject* ro,
+        size_t index,
+        char material_id,
+        b2Vec2 vel
 );
 /**
  *  Update the simulation using margolus neighbourhoods
@@ -104,6 +110,7 @@ struct RigidbodyObject {
     bool jostled;
     b2Vec2 last_linear_velocity;
     b2Vec2 acceleration;
+    std::vector<RigidbodyObject*> connections; /* where will materils go after leaving this object? */
     RigidbodyObject(size_t nbi_id, size_t ntextureLayer, b2BodyId nb2d_id,
             size_t nwidth, size_t nheight) {
         bi_id = nbi_id;
@@ -115,12 +122,13 @@ struct RigidbodyObject {
         dirty = std::vector<char>(width * height,STALE_TIME);
         is_stale = std::vector<char>(width * height,false);
         data_buffer = std::vector<DataPoint>(width * height,{'V'});
+        connections = {};
         jostled=false;
         for (int i = 0; i < width; i++) {
-            // data_buffer[i] = {'R'};
-            // data_buffer[(height-1)*width + i] = {'R'};
+            data_buffer[i] = {'R'};
+            data_buffer[(height-1)*width + i] = {'R'};
         }
-        for (int i = 1; i < height-1; i++) {
+        for (int i = 0; i < height; i++) {
             data_buffer[(i) * width] = {'R'};
             data_buffer[(i)*width + width - 1] = {'R'};
         }
