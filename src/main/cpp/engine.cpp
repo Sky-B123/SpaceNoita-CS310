@@ -717,7 +717,7 @@ b2WorldId box2d_init() {
     add_body(worldId, true, 0.00f, 0.0f, 2.00f, 1.00f);
     // add_body(worldId, false, -4.5f, 0.0f, 0.1f, 10.0f);
     // add_body(worldId, false, 4.5f,  0.0f, 0.1f, 10.0f);
-    add_body(worldId, false, 0.0f, -2.50f, 10.0f, 0.1f);
+    add_body(worldId, false, 0.0f, -2.50f, 1000.0f, 0.1f);
 
     return worldId;
 }
@@ -758,7 +758,8 @@ void box2d_update(b2WorldId worldId,GLint camera_loc) {
 
 void fallingsand_update(long step) {
     for (RigidbodyObject &obj : objects) {
-        obj.fallingsand_update(step);
+        if (obj.width <= MAX_WIDTH && obj.height <= MAX_HEIGHT)
+            obj.fallingsand_update(step);
     }
 }
 void box2d_bind() {
