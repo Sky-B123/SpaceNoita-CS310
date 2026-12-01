@@ -407,10 +407,7 @@ void update(
     }
 
     // Handle cases for when pixels go off screen
-    if (nx == ro->width - 1)  {
-        return;
-    }
-    if (swapped && ny >= ro->height-1) {
+    if (swapped && (ny >= ro->height-1 || nx >= ro->width - 1)) {
         if (ro->connections.empty()) {
             ro->data_buffer[index1] = ptl;
             ro->data_buffer[index2] = ptr;
@@ -420,13 +417,20 @@ void update(
         }
         else {
             RigidbodyObject* oro = ro->connections[0];
+            bool a,b,c,d;
             {
-                size_t indicies[] = {
-                    (ny+1)%oro->height * (oro->width) + nx,                                      // [' ]
-                    (ny+1)%oro->height * (oro->width) + (nx+1) % oro->width,                     // [ ']
-                    (((ny+2)%oro->height) * (oro->width)) + nx,                   // [. ]
-                    (((ny+2)%oro->height) * (oro->width)) + (nx+1) % oro->width   // [ .]
-                };
+                size_t indicies[4];
+                if (ny >= ro->height-1) { 
+                   indicies[0] = (ny+1)%oro->height * (oro->width) + nx;                    // [' ]
+                   indicies[1] =(ny+1)%oro->height * (oro->width) + (nx+1) % oro->width;                     // [ ']
+                   indicies[2] = (((ny+2)%oro->height) * (oro->width)) + nx;                   // [. ]
+                   indicies[3] = (((ny+2)%oro->height) * (oro->width)) + (nx+1) % oro->width;   // [ .]
+                }   else {
+                   indicies[0] = (ny)%oro->height * (oro->width) + (nx+1) % oro->width;                    // [' ]
+                   indicies[1] =(ny)%oro->height * (oro->width) + (nx+2) % oro->width;                     // [ ']
+                   indicies[2] = (((ny+1)%oro->height) * (oro->width)) + (nx+1) % oro->width;                   // [. ]
+                   indicies[3] = (((ny+1)%oro->height) * (oro->width)) + (nx+2) % oro->width;   // [ .]
+                }
 
 
                 // Which direction is "up"? 0 -> North, 1 -> East etc.
@@ -436,16 +440,16 @@ void update(
                 int index2 = indicies[orderings[4 * direction + 1]];
                 int index3 = indicies[orderings[4 * direction + 2]];
                 int index4 = indicies[orderings[4 * direction + 3]];
-                spawn_material(oro,index1, tl.material, tl.vel);
-                spawn_material(oro,index2, tr.material, tr.vel);
-                spawn_material(oro,index3, bl.material, bl.vel);
-                spawn_material(oro,index4, br.material, br.vel);
+                a=spawn_material(oro,index1, tl.material, tl.vel);
+                b=spawn_material(oro,index2, tr.material, tr.vel);
+                c=spawn_material(oro,index3, bl.material, bl.vel);
+                d=spawn_material(oro,index4, br.material, br.vel);
             }
 
-            ro->data_buffer[index1] = {'V'};
-            ro->data_buffer[index2] = {'V'};
-            ro->data_buffer[index3] = {'V'};
-            ro->data_buffer[index4] = {'V'};
+            if (a) ro->data_buffer[index1] = {'V'};
+            if (b) ro->data_buffer[index2] = {'V'};
+            if (c) ro->data_buffer[index3] = {'V'};
+            if (d) ro->data_buffer[index4] = {'V'};
         }
         return;
     }
@@ -487,9 +491,15 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
 void RigidbodyObject::fallingsand_update(int step) {
 
     if (get_key_state()[GLFW_KEY_SLASH])  {
-        for (int i = 0; i < width-1; i++) {
+        for (int i = 0; i < width; i++) {
             data_buffer[i] = {'V'};
             data_buffer[(height-1)*width + i] = {'V'};
+        }
+    }
+    if (get_key_state()[GLFW_KEY_PERIOD])  {
+        for (int i = 0; i < height; i++) {
+            data_buffer[(i) * width] = {'V'};
+            data_buffer[(i)*width + width - 1] = {'V'};
         }
     }
     simple_margolus_update(
