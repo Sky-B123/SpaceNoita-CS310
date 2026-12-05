@@ -146,7 +146,9 @@ int main(){
 
     // ==================== Initialise window ======================
 
+    #ifdef __linux__
     glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
+    #endif
 
     if (!glfwInit()) {
         std::cout << "Error initialising glfw!" << std::endl;
