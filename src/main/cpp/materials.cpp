@@ -5,14 +5,15 @@
 #include "rapidjson/stringbuffer.h"
 #include "rapidjson/filereadstream.h"
 
+Material material_data[256];
+float material_colours[256 * 3];
+
 #include <iostream>
 #include <math.h>
-int load_materials(float* colours,Material* material_data) {
+int load_materials() {
     // Read the entire file into a string
     std::string materials_location = find_shader_file("../cpp/materials.json");
     std::string rules_location = find_shader_file("../cpp/rules.json");
-
-    // std::cout << location << std::endl;
 
     FILE* materials_file = fopen(materials_location.c_str(), "r");
 
@@ -97,10 +98,23 @@ int load_materials(float* colours,Material* material_data) {
         if (g > 256 || g < 0) g = 0;
         if (b > 256 || b < 0) b = 0;
         
-        colours[3 * material + 0] = r/256.0;
-        colours[3 * material + 1] = g/256.0;
-        colours[3 * material + 2] = b/256.0;
+        material_colours[3 * material + 0] = r/256.0;
+        material_colours[3 * material + 1] = g/256.0;
+        material_colours[3 * material + 2] = b/256.0;
     }
 
     return 0;
+}
+
+Material* get_material_data() {
+    return material_data;
+}
+Material get_material_data(char material_id) {
+    return material_data[material_id];
+}
+float* get_material_colours() {
+    return material_colours;
+}
+float* get_material_colour(char material_id) {
+    return material_colours + (3 * material_id);
 }

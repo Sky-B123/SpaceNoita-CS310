@@ -5,6 +5,12 @@
         "density":1500,
         "state":"powder"
     },
+    "V":{
+        "name":"Vacuum",
+        "colour":"#000000",
+        "density":-900000,
+        "state":"gas"
+    },
     "C":{
         "name":"Coal",
         "colour":"#111111",

@@ -15,11 +15,6 @@
 
 #include"util.h"
 #include"engine.h"
-bool debug_display = false;
-
-Material* material_data = new Material[256];
-float* colours = new float[256 * 3];
-
 
 DataPoint* init_data_buffer(int w, int h) {
     DataPoint* data_buffer = new DataPoint[w*h];
@@ -34,38 +29,29 @@ DataPoint* init_data_buffer(int w, int h) {
     return data_buffer;
 }
 
-char* update_step(char* render_buffer,DataPoint* data_buffer,char* dirty, long step,
-                    int num_updates, float player_x, float player_y) {
-
-    data_buffer = simple_margolus_update(material_data,data_buffer,dirty,step);
-
-    for (int y = 0; y < WORLD_HEIGHT; y++) {
-        for (int x = 0; x < WORLD_WIDTH; x++) {
-            if (!debug_display) render_buffer[y*WORLD_WIDTH + x] = data_buffer[y * WORLD_WIDTH + x].material;
-            if (debug_display)  render_buffer[y*WORLD_WIDTH + x] = dirty[y * WORLD_WIDTH + x];
-        }
-    }
-
-    render_buffer[((int)player_y % WORLD_HEIGHT)  * WORLD_WIDTH + ((int)player_x % WORLD_WIDTH)] = 'P';
-
-    return render_buffer;
-}
+// char* update_step(char* render_buffer,DataPoint* data_buffer,char* dirty, long step,
+//                     int num_updates, float player_x, float player_y) {
+//
+// }
 
 // Use keypressed and keyreleased to track which keys are currently held down
+
 #define NUM_KEYS 349
 
-bool key_state[NUM_KEYS];
+bool key_state[NUM_KEYS] = {};
 
-void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods)
-{
-    if (key < 0 || key >= NUM_KEYS) {
+bool* get_key_state() {return key_state;}
+
+void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
+
+   if (key < 0 || key >= NUM_KEYS) {
         std::cout << "Invalid key error" << std::endl;
     }
     // Should handle unknown key (-1)
     // if (key == GLFW_KEY_UNKNOW) { return; }
     if(action == GLFW_PRESS) {
         key_state[key] = true;
-        if (key == GLFW_KEY_SPACE) debug_display = !debug_display;
+        if (key == GLFW_KEY_SPACE) toggle_debug_display();
     }
 
     if(action == GLFW_RELEASE) {
@@ -73,7 +59,10 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
     }
 }
 
-void input(GLFWwindow* window, float* player_x, float* player_y, float dt) {
+float zoom = 4.0f;
+
+void input(GLFWwindow* window) {
+    zoom = 4.0f;
     // Iterate over all keys to see which are held or not
     for (int key = 0; key < NUM_KEYS; key++) {
         if (key_state[key] == false) continue;
@@ -81,39 +70,85 @@ void input(GLFWwindow* window, float* player_x, float* player_y, float dt) {
             case GLFW_KEY_ESCAPE: 
                 glfwSetWindowShouldClose(window, GLFW_TRUE);
                 break;
-            case GLFW_KEY_W:
-                *player_y = *player_y - 1.0f * dt;
-                break;
-            case GLFW_KEY_A:
-                *player_x = *player_x - 1.0f * dt;
-                break;
-            case GLFW_KEY_S:
-                *player_y = *player_y + 1.0f * dt;
-                break;
-            case GLFW_KEY_D:
-                *player_x = *player_x + 1.0f * dt;
+            case GLFW_KEY_Z:
+                zoom = 1.0f;
                 break;
         }
     }
 }
 
-int main(){
-    std::cout << "entered!" << std::endl;
-    GLFWwindow* window;
+
+GLuint load_shader(std::string vertex_name, std::string fragment_name) {
+    GLuint shader_program;
     std::string vertexShaderSource;
     std::string fragmentShaderSource;
 
+    // Generate the shader program
+    vertexShaderSource = get_shader_src(vertex_name);
+    fragmentShaderSource = get_shader_src(fragment_name);
+
+    if (vertexShaderSource.empty() || vertexShaderSource.data() == nullptr) {
+        std::cout << "Failed to locate the vertex shader!";
+        return -1;
+    }
+    if (fragmentShaderSource.empty() || fragmentShaderSource.data() == nullptr){
+        std::cout << "Failed to locate the fragment shader!";
+        return -1;
+    }
+
+    // Compile shaders with error checking
+    GLuint vertexShader = compile_shader(vertexShaderSource.c_str(), GL_VERTEX_SHADER);
+    GLuint fragmentShader = compile_shader(fragmentShaderSource.c_str(), GL_FRAGMENT_SHADER);
+    //
+    if (!vertexShader || !fragmentShader) {
+        fprintf(stderr, "Shader compilation failed\n");
+        return -1;
+    }
+
+    shader_program = glCreateProgram();
+    glAttachShader(shader_program, vertexShader);
+    glAttachShader(shader_program, fragmentShader);
+    glLinkProgram(shader_program);
+
+    // Check linking
+    GLint success;
+    glGetProgramiv(shader_program, GL_LINK_STATUS, &success);
+    if (!success) {
+        char infoLog[4096];
+        glGetProgramInfoLog(shader_program, 4096, NULL, infoLog);
+        fprintf(stderr, "Shader linking failed: %s\n", infoLog);
+        return -1;
+    }
+
+    glDeleteShader(vertexShader);
+    glDeleteShader(fragmentShader);
+
+    return shader_program;
+}
+
+
+int main(){
+    std::cout << "entered!" << std::endl;
+    GLFWwindow* window;
+
+    // Stores pixel data to be rendered to the texture.
     GLuint pixel_vbo;
-    GLuint texture;
     GLuint vao;
     GLuint vertex_vbo;
-    GLuint shader_program;
+    // Stores the quad vertices that we will render textures to.
+    GLuint instance_vbo;
 
 
     float player_x = 0;
     float player_y = 0;
 
+    float l_zoom = 4.0f;
+
     // ==================== Initialise window ======================
+
+    #ifdef __linux__
+    glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
+    #endif
 
     if (!glfwInit()) {
         std::cout << "Error initialising glfw!" << std::endl;
@@ -158,94 +193,103 @@ int main(){
 
     // =========================== Initialise buffers ===============
 
-    for (int material_code = 0; material_code < 256; material_code++) {
-        material_data[material_code] = {0};
-    }
-    load_materials(colours,material_data);
+    load_materials();
 
-    // for (int material_code = 0; material_code < 256; material_code++) {
-    //     Material material = material_data[material_code];
-    // }
+    GLuint instance_shader_program = load_shader("instance.vert", "instance.frag");
 
-    // Create a VBO to hold our pixel data (for PBO async transfer - optional)
-    glGenBuffers(1, &pixel_vbo);
-    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, pixel_vbo);
-    glBufferData(GL_PIXEL_UNPACK_BUFFER, WORLD_WIDTH * WORLD_HEIGHT * sizeof(char), 
-            NULL, GL_DYNAMIC_DRAW);
-    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);  // Unbind for now
-
-    // Create a texture to display
-    glGenTextures(1, &texture);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, WORLD_WIDTH, WORLD_HEIGHT, 0, 
-            GL_RED, GL_UNSIGNED_BYTE, NULL);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glBindTexture(GL_TEXTURE_2D, 0);
-
-    vertexShaderSource = get_shader_src("vertex.vert");
-    fragmentShaderSource = get_shader_src("fragment.frag");
-
-    if (vertexShaderSource.empty() || vertexShaderSource.data() == nullptr) {
-        std::cout << "Failed to locate the vertex shader!";
-        return -1;
-    }
-    if (fragmentShaderSource.empty() || fragmentShaderSource.data() == nullptr){
-        std::cout << "Failed to locate the fragment shader!";
-        return -1;
-    }
-
-    // Compile shaders with error checking
-    GLuint vertexShader = compile_shader(vertexShaderSource.c_str(), GL_VERTEX_SHADER);
-    GLuint fragmentShader = compile_shader(fragmentShaderSource.c_str(), GL_FRAGMENT_SHADER);
-    //
-    if (!vertexShader || !fragmentShader) {
-        fprintf(stderr, "Shader compilation failed\n");
-        return -1;
-    }
-
-    shader_program = glCreateProgram();
-    glAttachShader(shader_program, vertexShader);
-    glAttachShader(shader_program, fragmentShader);
-    glLinkProgram(shader_program);
-
-    // Check linking
-    GLint success;
-    glGetProgramiv(shader_program, GL_LINK_STATUS, &success);
-    if (!success) {
-        char infoLog[4096];
-        glGetProgramInfoLog(shader_program, 4096, NULL, infoLog);
-        fprintf(stderr, "Shader linking failed: %s\n", infoLog);
-        return -1;
-    }
-
-    glDeleteShader(vertexShader);
-    glDeleteShader(fragmentShader);
-
-    // Magenta = undefined material colour
-    glUseProgram(shader_program);
+    glUseProgram(instance_shader_program);
 
     // Sends the material - colour data from materials.json to the shader
-    GLint coloursLoc = glGetUniformLocation(shader_program, "colours");
-    if (coloursLoc == -1) {
+    GLint colours_loc = glGetUniformLocation(instance_shader_program, "colours");
+    if (colours_loc == -1) {
         fprintf(stderr, "Warning: 'colours' uniform not found in shader\n");
     } else {
-        glUniform1fv(coloursLoc, 256 * 3, colours);
+        glUniform1fv(colours_loc, 256 * 3, get_material_colours());
     } 
-    float vertices[] = {
+    // Sends the world dimensions to the shader    
+    GLint world_size_loc = glGetUniformLocation(instance_shader_program, "uWorldSize");
+    if (world_size_loc == -1) {
+        fprintf(stderr, "Warning: 'uWorldSize' uniform not found in shader\n");
+    }   else {
+        glUniform2f(world_size_loc, WORLD_WIDTH, WORLD_HEIGHT);
+    }
+    GLint pixels_per_metre_loc = glGetUniformLocation(instance_shader_program, "uPixelsPerMetre");
+    if (pixels_per_metre_loc == -1) {
+        fprintf(stderr, "Warning: 'uPixelsPerMetre' uniform not found in shader\n");
+    }   else {
+        glUniform1f(pixels_per_metre_loc, PIXELS_PER_METRE);
+    }
+    GLint zoom_loc = glGetUniformLocation(instance_shader_program, "uZoom");
+    if (zoom_loc == -1) {
+        fprintf(stderr, "Warning: 'uZoom' uniform not found in shader\n");
+    }   else {
+        glUniform1f(zoom_loc, zoom);
+    }
+    GLint camera_loc = glGetUniformLocation(instance_shader_program, "uCamera");
+    if (camera_loc == -1) {
+        fprintf(stderr, "Warning: 'uCamera' uniform not found in shader\n");
+    }   
+    float unit_quad[] = {
         // positions   // texture coords
-        -1.0f,  1.0f,  0.0f, 0.0f,  // top-left
-        -1.0f, -1.0f,  0.0f, 1.0f,  // bottom-left
-        1.0f, -1.0f,  1.0f, 1.0f,   // bottom-right
-        1.0f,  1.0f,  1.0f, 0.0f    // top-right
+        -0.5f,  0.5f,  0.0f, 1.0f,  // top-left
+        -0.5f, -0.5f,  0.0f, 0.0f,  // bottom-left
+         0.5f, -0.5f,  1.0f, 0.0f,   // bottom-right
+         0.5f,  0.5f,  1.0f, 1.0f    // top-right
     };
 
-    // Create VAO and VBO for the quad
-    glGenVertexArrays(1, &vao);
+
     glGenBuffers(1, &vertex_vbo);
-    glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vertex_vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(unit_quad), unit_quad, GL_STATIC_DRAW);
+
+    // Create VAO and VBO for the objects
+    glGenBuffers(1, &instance_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, instance_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(BodyInstance) * MAX_OBJECTS, nullptr, GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+
+    // --- per-vertex: the unit quad ---
+    glBindBuffer(GL_ARRAY_BUFFER, vertex_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(unit_quad), unit_quad, GL_STATIC_DRAW);
+
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4*sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4*sizeof(float), (void*)(2*sizeof(float)));
+    glEnableVertexAttribArray(1);
+
+    // --- per-instance: the instance buffer ---
+    glBindBuffer(GL_ARRAY_BUFFER, instance_vbo);
+    const GLsizei stride = sizeof(BodyInstance);
+
+    // Add x,y
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, stride, (void*)offsetof(BodyInstance, x_pos));
+    glEnableVertexAttribArray(2);
+    glVertexAttribDivisor(2, 1);
+
+    // Add sx,sy
+    glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, stride, (void*)offsetof(BodyInstance, x_scale));
+    glEnableVertexAttribArray(3);
+    glVertexAttribDivisor(3, 1);
+
+    // Add rotation
+    glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, stride, (void*)offsetof(BodyInstance, angle));
+    glEnableVertexAttribArray(4);
+    glVertexAttribDivisor(4, 1);
+
+    // Add texture layer
+    glVertexAttribPointer(5, 1, GL_FLOAT, GL_FALSE, stride, (void*)offsetof(BodyInstance, textureLayer));
+    glEnableVertexAttribArray(5);
+    glVertexAttribDivisor(5, 1);
+
+    glVertexAttribPointer(6, 2, GL_FLOAT, GL_FALSE, stride,
+        (void*)offsetof(BodyInstance, width));
+    glEnableVertexAttribArray(6);
+    glVertexAttribDivisor(6, 1);
+
+    glBindVertexArray(0);
+
 
     // Position attribute
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
@@ -257,23 +301,68 @@ int main(){
 
     glBindVertexArray(0);  // Unbind
 
+    GLuint scene_fbo, scene_tex;
+    glGenFramebuffers(1, &scene_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+
+    glGenTextures(1, &scene_tex);
+    glBindTexture(GL_TEXTURE_2D, scene_tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, WORLD_WIDTH, WORLD_HEIGHT, 0,
+            GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+            GL_TEXTURE_2D, scene_tex, 0);
+
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        std::cerr << "Scene FBO incomplete\n";
+        return -1;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+
+    GLuint post_program = load_shader("post.vert", "post.frag");
+    glUseProgram(post_program);
+    GLint post_tex_loc  = glGetUniformLocation(post_program, "uSceneTex");
+    GLint post_zoom_loc  = glGetUniformLocation(post_program, "uZoom");
+    GLint post_fbo_loc  = glGetUniformLocation(post_program, "uFboSize");
+    if (post_tex_loc == -1) std::cerr << "Warning: uSceneTex missing\n";
+    if (post_fbo_loc == -1) std::cerr << "Warning: uFboSize missing\n";
+    if (post_zoom_loc == -1) std::cerr << "Warning: uZoom missing\n";
+    glUniform1i(post_tex_loc, 0);                       // sampler -> unit 0
+    glUniform2f(post_fbo_loc, WORLD_WIDTH, WORLD_HEIGHT);
+    glUniform1f(post_zoom_loc, zoom);
+
+    float fs_quad[] = {
+        // pos        // uv
+        -1.0f, -1.0f, 0.0f, 0.0f,
+        1.0f, -1.0f, 1.0f, 0.0f,
+        1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f, -1.0f, 0.0f, 0.0f,
+        1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f, 1.0f,
+    };
+    GLuint fs_vao, fs_vbo;
+    glGenVertexArrays(1, &fs_vao);
+    glGenBuffers(1, &fs_vbo);
+    glBindVertexArray(fs_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, fs_vbo);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(fs_quad), fs_quad, GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4*sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4*sizeof(float), (void*)(2*sizeof(float)));
+    glEnableVertexAttribArray(1);
+    glBindVertexArray(0);
+
+    glUseProgram(instance_shader_program);
+    GLint fbo_size_loc = glGetUniformLocation(instance_shader_program, "uFboSize");
+    if (fbo_size_loc == -1) std::cerr << "Warning: uFboSize missing in instance.vert\n";
+    else glUniform2f(fbo_size_loc, WORLD_WIDTH, WORLD_HEIGHT);
+
     glfwSetKeyCallback(window, key_callback);
     // =============== Engine setup ============================
-
-    // Create the world as 1 byte per pixel
-    char* render_buffer = new char[WORLD_WIDTH * WORLD_HEIGHT];
-    // May need to be every pixel or every cell, cell = more complex as alternating each frame
-    char* dirty = new char[WORLD_WIDTH * WORLD_HEIGHT];
-    DataPoint* data_buffer = init_data_buffer(WORLD_WIDTH,WORLD_HEIGHT);
-
-    for (int y = 0; y < WORLD_HEIGHT; y++) {
-        for (int x = 0; x < WORLD_WIDTH; x++) {
-            render_buffer[y * WORLD_WIDTH + x] = ' ';
-            // Defaults to displaying air, aka 32 ticks of dirty time.
-            dirty[y * WORLD_WIDTH + x] = ' ';
-            data_buffer[y * WORLD_WIDTH + x].material = ' ';
-        }
-    }
 
     // =============== Main Loop ===============================
     unsigned long step = 0;
@@ -281,88 +370,93 @@ int main(){
     int NUM_UPDATES = 1;
 
     srand (static_cast <unsigned> (time(0)));
-    
-    for (int i = 0; i < WORLD_WIDTH; i++) {
-        spawn_material(data_buffer,dirty,i, 0, 'R');
-        spawn_material(data_buffer,dirty,i,WORLD_HEIGHT-1, 'R');
-    }
-    for (int i = 0; i < WORLD_HEIGHT; i++) {
-        spawn_material(data_buffer,dirty,0, i, 'R');
-        spawn_material(data_buffer,dirty,WORLD_WIDTH-1, i, 'R');
-    }
 
-    
     // const auto FRAME_DURATION = duration<double>(1.0 / TARGET_FPS);
     const std::chrono::steady_clock::duration FRAME_DURATION = 
         std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-            std::chrono::duration<double>(1.0 / TARGET_FPS)
-        );
+                std::chrono::duration<double>(1.0 / TARGET_FPS)
+                );
     std::chrono::steady_clock::time_point frame_start = std::chrono::steady_clock::now();
+
+    auto worldId = box2d_init();
+
+
+    // Lets textures be non-multiples of 4 in width and height
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
     while (!glfwWindowShouldClose(window)) {
         frame_start = std::chrono::steady_clock::now();
-        int parity = (rand() & 1) == 0 ? -1 : 1;
-        // if (step % 3 == 0) {
-            spawn_material(data_buffer,dirty,110, 210, 'W',10,-5);
-            spawn_material(data_buffer,dirty,10, 50, 'I', 5,0);
-            spawn_material(data_buffer,dirty,WORLD_WIDTH - 10, 20, 'S',-15,0);
-            spawn_material(data_buffer,dirty,WORLD_WIDTH - 20, 25, 'W',-10,0);
-            spawn_material(data_buffer,dirty,WORLD_WIDTH - 20, 26, 'W',-2,0);
-            spawn_material(data_buffer,dirty,WORLD_WIDTH - 20, 27, 'W',-2,0);
-            spawn_material(data_buffer,dirty,WORLD_WIDTH - 20, 28, 'W',-2,0);
-            spawn_material(data_buffer,dirty,WORLD_WIDTH - 30, 30, 'S',-10,0);
-            spawn_material(data_buffer,dirty,WORLD_WIDTH / 2, WORLD_HEIGHT / 2, 's');
-        // }
-        // Clear screen
+
+        glUseProgram(instance_shader_program);
+        // ----- Pass 1: render scene into the FBO -----
+        glBindFramebuffer(GL_FRAMEBUFFER, scene_fbo);
+        glViewport(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+        glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
 
-        // Enable the GL shader and draw the current frame data to the screen
-        glUseProgram(shader_program);
-        glBindTexture(GL_TEXTURE_2D, texture);
+        box2d_update(worldId, camera_loc);  
+        fallingsand_update(step);
+        step++;
+
+        glBindBuffer(GL_ARRAY_BUFFER, instance_vbo);
+        box2d_bind();
+
+        if (l_zoom != zoom) {
+            glUniform1f(zoom_loc, zoom);
+            glUniform1f(post_zoom_loc, zoom);
+        }
         glBindVertexArray(vao);
-        glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+        box2d_draw();
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        l_zoom = zoom;
 
-        // Update the screen and check for user input
-        glfwSwapBuffers(window);
-        glfwPollEvents();
-        input(window,&player_x,&player_y,1.0f);
+        // ----- Pass 2: post-process scene_tex to the default framebuffer -----
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        int fbw, fbh;
+        glfwGetFramebufferSize(window, &fbw, &fbh);
+        glViewport(0, 0, fbw, fbh);
+        glClear(GL_COLOR_BUFFER_BIT);
 
-
-
-        // Use the data_buffer to compute the next gamestate, and update what the render_buffer sees.
-        render_buffer = update_step(render_buffer,data_buffer,dirty,step,NUM_UPDATES,player_x,player_y);
-
-        step+=NUM_UPDATES;
-
-        // Update the texture to store the render_buffer's data.
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WORLD_WIDTH, WORLD_HEIGHT, 
-                GL_RED, GL_UNSIGNED_BYTE, render_buffer);
+        glUseProgram(post_program);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, scene_tex);
+        glBindVertexArray(fs_vao);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+        glBindVertexArray(0);
         glBindTexture(GL_TEXTURE_2D, 0);
 
+        glfwSwapBuffers(window);
+        glfwPollEvents();
+        input(window);
 
         auto frame_end = std::chrono::steady_clock::now();
         auto elapsed = frame_end - frame_start;
 
         if (elapsed < FRAME_DURATION) {
             auto sleep_time = FRAME_DURATION - elapsed;
-            // std::cout << sleep_time.count() << std::endl;
             // Sleep n microseconds
             // Use the custom sleep method that picks 
             // windows / linux's sleep function
             u_sleep(sleep_time.count() / 1000);
-    }
+        }
     }
     // =============== Cleanup =================================
 
     std::cout << "Cleanup" << std::endl;
+
+    b2DestroyWorld(worldId);
     // Clean up OpenGL resources
     glDeleteBuffers(1, &pixel_vbo);
     glDeleteBuffers(1, &vertex_vbo);
-    glDeleteTextures(1, &texture);
     glDeleteVertexArrays(1, &vao);
-    glDeleteProgram(shader_program);
+    glDeleteProgram(instance_shader_program);
 
+    glDeleteFramebuffers(1, &scene_fbo);
+    glDeleteTextures(1, &scene_tex);
+    glDeleteBuffers(1, &fs_vbo);
+    glDeleteVertexArrays(1, &fs_vao);
+    glDeleteProgram(post_program);
     // Destroy window
     if (window) {
         glfwDestroyWindow(window);
@@ -372,11 +466,8 @@ int main(){
     // Terminate GLFW
     glfwTerminate();
 
-    delete[] colours;
-    delete[] material_data;
 
-    delete[] render_buffer;
-    delete[] data_buffer;
+    clear_textures();
 
     std::cout << "Exit" << std::endl;
 

@@ -3,6 +3,7 @@
 #include <iostream>
 // Locate a given file
 std::string find_shader_file(std::string shader) {
+    std::cout << "Look for " << shader << "\n";
     std::vector<std::string> search_paths = {
         "app/src/main/shaders/" + shader,
         "../app/src/main/shaders/" + shader,
@@ -60,12 +61,12 @@ GLuint compile_shader(const char* source, GLenum type) {
 
 
 // Get the state integer / enum from a string
-int state_from_string(std::string state_string) {
+SandState state_from_string(std::string state_string) {
         if (!state_string.compare("powder"))      { return POWDER; }
         else if (!state_string.compare("liquid")) { return LIQUID; }
         else if (!state_string.compare("gas"))    { return GAS; }
         else if (!state_string.compare("solid"))  { return SOLID; }
-        return -1;
+        return INVALID;
 }
 
 // Converts a #RRGGBB colour to a numerical value
@@ -85,4 +86,9 @@ int hex2(char colour[8],int offset) {
 
     // return total if it is valid hex code, else -1
     return total;
+}
+
+void LogError(std::string msg) {
+    std::cout << msg << "\n";
+    exit(1);
 }
