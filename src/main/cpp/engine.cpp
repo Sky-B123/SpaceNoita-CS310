@@ -20,6 +20,7 @@ GLuint textureArrayID;
 // Stores TRUE if a texture layer is assigned, otherwise FALSE
 std::vector<bool> layers = std::vector<bool>(MAX_OBJECTS,false);
 bool debug_display = false;
+int FRAME_MAX_UPDATES = -1;
 int MAX_UPDATES2 = MAX_UPDATES * MAX_UPDATES;
 
 void toggle_debug_display() { 
@@ -159,8 +160,8 @@ void update_forces(DataPoint* data, b2BodyId body, b2Vec2 force) {
     // clamp speed to MAX_UPDATES / frame
     float magnitude = data->vel.x * data->vel.x + data->vel.y * data->vel.y;
     if (magnitude > MAX_UPDATES2) {
-        data->vel.x = data->vel.x * MAX_UPDATES / std::sqrt(magnitude);
-        data->vel.y = data->vel.y * MAX_UPDATES / std::sqrt(magnitude);
+        data->vel.x = data->vel.x * FRAME_MAX_UPDATES / std::sqrt(magnitude);
+        data->vel.y = data->vel.y * FRAME_MAX_UPDATES / std::sqrt(magnitude);
     }
 }
 
@@ -194,7 +195,7 @@ int next_direction(DataPoint* data,int step) {
 
     float magnitude = b2Length(data->vel);
 
-    if (rand_range(0, MAX_UPDATES) > magnitude) { return -1; }
+    if (rand_range(0, FRAME_MAX_UPDATES) > magnitude) { return -1; }
 
     float inv_magnitude = 1/magnitude;
 
@@ -490,7 +491,7 @@ void RigidbodyObject::rigidbody_update(std::vector<BodyInstance> &raw_objects) {
     last_linear_velocity = velocity;
 }
 
-void RigidbodyObject::fallingsand_update(int step) {
+void RigidbodyObject::fallingsand_update(int step,float dt) {
 
     if (get_key_state()[GLFW_KEY_SLASH])  {
         for (int i = 0; i < width; i++) {
@@ -506,7 +507,8 @@ void RigidbodyObject::fallingsand_update(int step) {
     }
     simple_margolus_update(
             this,
-            step
+            step,
+            dt
             );
 
     for (int y = 0; y < height; y++) {
@@ -538,7 +540,8 @@ void RigidbodyObject::fallingsand_update(int step) {
  */
 void simple_margolus_update(
         RigidbodyObject* ro,
-        long step
+        long step,
+        float dt
         ) {
     // return ro->data_buffer;
     b2Rot rotation = b2Body_GetRotation(ro->b2d_id);
@@ -582,10 +585,11 @@ void simple_margolus_update(
         }
     }
 
+
     bool resolved_velocity = false;
     int i = 0;
     // Update i times.
-    while (!resolved_velocity && i < MAX_UPDATES) {
+    while (!resolved_velocity && i < FRAME_MAX_UPDATES) {
         resolved_velocity = true;
         for (int y = 0; y < ro->height / 2; y++) {
             for (int x = 0; x < ro->width / 2; x++) {
@@ -779,8 +783,8 @@ b2WorldId box2d_init() {
     b2WorldId worldId = b2CreateWorld(&worldDef);
 
     // Size in metres
-    add_body(worldId, true, -2.00f, 0.0f, 1.00f, 2.00f);
-    add_body(worldId, true, 2.00f, 0.0f, 1.00f, 1.50f);
+    add_body(worldId, true, -2.00f, 0.0f, 1.00f, 1.00f);
+    // add_body(worldId, true, 2.00f, 0.0f, 1.00f, 1.50f);
     add_body(worldId, false, 0.0f, -2.50f, 1000.0f, 0.1f);
 
     objects[0].connections.push_back(&objects[1]);
@@ -822,20 +826,21 @@ void box2d_update(b2WorldId worldId,GLint camera_loc) {
     }
 }
 
-void fallingsand_update(long step) {
+void fallingsand_update(long step,float dt) {
+    FRAME_MAX_UPDATES = TARGET_FPS * MAX_UPDATES * dt; 
     if (step < 400) {
-        spawn_material(&objects[0], 10, 10, 'S',0,3);
-        // RigidbodyObject* spawner = &objects[0];
-        // char mat;
-        // for (int i = spawner->width / 2 - 5; i < spawner->width/2 + 5; i++) {
-        //     if (i < spawner->width/2) mat = 'W';
-        //     else mat = 'O';
-        //     spawn_material(spawner, i, spawner->height/2, mat,0,3);
-        // }
+        // spawn_material(&objects[0], 10, 10, 'S',0,3);
+        RigidbodyObject* spawner = &objects[0];
+        char mat;
+        for (int i = spawner->width / 2 - 5; i < spawner->width/2 + 5; i++) {
+            if (i < spawner->width/2) mat = 'W';
+            else mat = 'O';
+            spawn_material(spawner, i, spawner->height/2, mat,0,0);
+        }
     }
     for (RigidbodyObject &obj : objects) {
         if (obj.width <= MAX_WIDTH && obj.height <= MAX_HEIGHT)
-            obj.fallingsand_update(step);
+            obj.fallingsand_update(step,dt);
     }
 }
 void box2d_bind() {
