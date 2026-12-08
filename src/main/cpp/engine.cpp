@@ -783,8 +783,8 @@ b2WorldId box2d_init() {
     b2WorldId worldId = b2CreateWorld(&worldDef);
 
     // Size in metres
-    add_body(worldId, true, -2.00f, 0.0f, 1.00f, 2.00f);
-    add_body(worldId, true, 2.00f, 0.0f, 1.00f, 1.50f);
+    add_body(worldId, true, -2.00f, 0.0f, 1.00f, 1.00f);
+    // add_body(worldId, true, 2.00f, 0.0f, 1.00f, 1.50f);
     add_body(worldId, false, 0.0f, -2.50f, 1000.0f, 0.1f);
 
     objects[0].connections.push_back(&objects[1]);
@@ -827,7 +827,7 @@ void box2d_update(b2WorldId worldId,GLint camera_loc) {
 }
 
 void fallingsand_update(long step,float dt) {
-    std::cout << dt << "\n";
+    FRAME_MAX_UPDATES = TARGET_FPS * MAX_UPDATES * dt; 
     if (step < 400) {
         // spawn_material(&objects[0], 10, 10, 'S',0,3);
         RigidbodyObject* spawner = &objects[0];
@@ -835,7 +835,7 @@ void fallingsand_update(long step,float dt) {
         for (int i = spawner->width / 2 - 5; i < spawner->width/2 + 5; i++) {
             if (i < spawner->width/2) mat = 'W';
             else mat = 'O';
-            spawn_material(spawner, i, spawner->height/2, mat,0,3);
+            spawn_material(spawner, i, spawner->height/2, mat,0,0);
         }
     }
     for (RigidbodyObject &obj : objects) {

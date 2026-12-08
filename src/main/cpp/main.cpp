@@ -388,9 +388,9 @@ int main(){
         float dt = (std::chrono::steady_clock::now() - frame_start).count() / 1000000000.0;
         frame_start = std::chrono::steady_clock::now();
 
-        std::cout << dt << "\n";
         if (dt > 2.0f/TARGET_FPS) {
-            std::cout << dt << " is too long for " << 2.0f/TARGET_FPS << "\n";
+            // std::cout << dt << " is too long for " << 2.0f/TARGET_FPS << "\n";
+            dt = 2.0f/TARGET_FPS;
         }
 
         glUseProgram(instance_shader_program);
