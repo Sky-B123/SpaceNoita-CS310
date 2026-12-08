@@ -64,7 +64,8 @@ char spawn_material(
  */
 void simple_margolus_update(
         RigidbodyObject* ro,
-        long step
+        long step,
+        float dt
 );
 
 void update(
@@ -135,7 +136,7 @@ struct RigidbodyObject {
     }
 
     void rigidbody_update(std::vector<BodyInstance> &raw_objects);
-    void fallingsand_update(int step);
+    void fallingsand_update(int step, float dt);
 
     ~RigidbodyObject() {
         // glDeleteTextures(1, &textureID);
@@ -164,7 +165,7 @@ void box2d_update(b2WorldId worldId,GLint camera_loc);
 /**
  *  Update the falling sand within each object
  */
-void fallingsand_update(long step);
+void fallingsand_update(long step, float dt);
 /**
  *  Bind the vertex data to be drawn
  */

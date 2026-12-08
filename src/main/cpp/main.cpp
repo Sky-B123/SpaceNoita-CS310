@@ -385,7 +385,13 @@ int main(){
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
     while (!glfwWindowShouldClose(window)) {
+        float dt = (std::chrono::steady_clock::now() - frame_start).count() / 1000000000.0;
         frame_start = std::chrono::steady_clock::now();
+
+        std::cout << dt << "\n";
+        if (dt > 2.0f/TARGET_FPS) {
+            std::cout << dt << " is too long for " << 2.0f/TARGET_FPS << "\n";
+        }
 
         glUseProgram(instance_shader_program);
         // ----- Pass 1: render scene into the FBO -----
@@ -395,7 +401,8 @@ int main(){
         glClear(GL_COLOR_BUFFER_BIT);
 
         box2d_update(worldId, camera_loc);  
-        fallingsand_update(step);
+        // Return dt in seconds
+        fallingsand_update(step,dt);
         step++;
 
         glBindBuffer(GL_ARRAY_BUFFER, instance_vbo);
